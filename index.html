@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html lang="id" data-mode="santai">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Ini atau itu? — Pembanding Ide Usaha (AHP &amp; TOPSIS)</title>
+  <meta
+    name="description"
+    content="Bingung pilih ide usaha? Bandingkan secara jujur dan transparan dengan mesin AHP & TOPSIS dalam Mode Santai atau Mode Teliti."
+  />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="./css/style.css" />
+</head>
+<body>
+  <!-- GPU-FRIENDLY AURORA GLASS BACKGROUND LAYER -->
+  <div class="aurora-bg" aria-hidden="true">
+    <span class="aurora-orb orb-1"></span>
+    <span class="aurora-orb orb-2"></span>
+    <span class="aurora-orb orb-3"></span>
+    <span class="aurora-orb orb-4"></span>
+  </div>
+
+  <!-- SINGLE-ROW STICKY HEADER -->
+  <header class="site-header" id="site-header">
+    <div class="container header-row">
+      <a href="#top" class="brand" id="brand-link">
+        <span class="brand-dot-pair" aria-hidden="true">
+          <span class="dot-ini"></span>
+          <span class="dot-itu"></span>
+        </span>
+        <span class="brand-title">Ini atau itu?</span>
+        <span class="brand-tag">AHP-TOPSIS</span>
+      </a>
+
+      <div class="mode-switcher" role="tablist" aria-label="Pilih mode aplikasi">
+        <span class="mode-thumb" aria-hidden="true"></span>
+        <button
+          type="button"
+          id="btn-mode-santai"
+          class="mode-tab is-active"
+          role="tab"
+          aria-selected="true"
+          data-mode-target="santai"
+        >
+          Santai
+        </button>
+        <button
+          type="button"
+          id="btn-mode-teliti"
+          class="mode-tab"
+          role="tab"
+          aria-selected="false"
+          data-mode-target="teliti"
+        >
+          Teliti
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main id="top" class="container app-main">
+    <!-- MODE SANTAI HERO -->
+    <section id="hero-santai" class="hero-card entrance-item" style="--stagger: 0">
+      <div class="hero-eyebrow">Mode Santai • Cepat 1 Menit</div>
+      <h1>Bingung pilih ide usaha? <span class="hero-accent">Aduin aja di sini.</span></h1>
+      <p class="hero-sub">
+        Isi santai pakai bahasa sehari-hari, hasilnya tetap dihitung jujur oleh mesin matematika
+        AHP &amp; TOPSIS.
+      </p>
+      <div class="quick-examples-row">
+        <span class="quick-label">Coba Contoh Cepat:</span>
+        <div id="quick-examples-container" class="quick-chips"></div>
+      </div>
+    </section>
+
+    <!-- MODE TELITI GUIDE BOX -->
+    <section id="hero-teliti" class="teliti-banner entrance-item hidden" style="--stagger: 0">
+      <div class="teliti-banner-copy">
+        <div class="hero-eyebrow">Mode Teliti • Full Akademik &amp; Audit Excel</div>
+        <h2>Alur Mode Teliti (3 Langkah)</h2>
+        <p>
+          <strong>1.</strong> Isi nilai presisi format Indonesia + Kartu Bukti →
+          <strong>2.</strong> Atur 15 pasangan matriks AHP (<code>CR &lt; 0,10</code>) →
+          <strong>3.</strong> Audit skor TOPSIS &amp; seluruh tabel Dapur Rumus.
+        </p>
+      </div>
+      <div class="teliti-banner-actions">
+        <button type="button" id="btn-load-sample" class="btn btn-accent">
+          Muat Kasus Uji Validasi Manual
+        </button>
+      </div>
+    </section>
+
+    <!-- INTERACTIVE 3-STEP PROGRESS STEPPER -->
+    <nav class="stepper entrance-item" style="--stagger: 1" aria-label="Tahapan perhitungan">
+      <button type="button" class="step-item is-active" data-step-nav="1">
+        <span class="step-num">1</span>
+        <span class="step-label">Adu Ide</span>
+      </button>
+      <span class="step-line" aria-hidden="true"></span>
+      <button type="button" class="step-item" data-step-nav="2">
+        <span class="step-num">2</span>
+        <span class="step-label">Prioritas</span>
+      </button>
+      <span class="step-line" aria-hidden="true"></span>
+      <button type="button" class="step-item" data-step-nav="3">
+        <span class="step-num">3</span>
+        <span class="step-label">Hasil</span>
+      </button>
+    </nav>
+
+    <!-- CONTEXTUAL ALERT BANNER (HARD ERRORS / LUAR RENTANG / CR >= 0.1) -->
+    <section
+      id="global-alert-banner"
+      class="alert-banner hidden"
+      role="alert"
+      aria-live="polite"
+    ></section>
+
+    <!-- ============================================================
+         STEP 1: ADU IDE
+         ============================================================ -->
+    <section id="panel-step-1" class="step-panel is-visible entrance-item" style="--stagger: 2">
+      <div class="panel-head">
+        <div>
+          <h2 id="step1-heading">1. Masukkan Ide Usaha yang Mau Diadu</h2>
+          <p id="step1-desc" class="panel-desc">
+            Tambahkan 2 hingga 4 ide usaha. Pakai chip preset atau ketik angkanya langsung—data
+            aman saat pindah ke Mode Teliti.
+          </p>
+        </div>
+        <div class="panel-toolbar">
+          <button type="button" id="btn-add-alt" class="btn btn-primary-soft">
+            + Tambah Ide
+          </button>
+          <button
+            type="button"
+            class="btn btn-ai-future"
+            disabled
+            title="Akan terhubung ke Cloudflare Worker Proxy (LLM & Tavily) di Fase 4"
+          >
+            <span>Riset Data Otomatis · Fase 4</span>
+            <span class="mini-badge">Segera</span>
+          </button>
+          <button type="button" id="btn-reset-all" class="btn btn-ghost">
+            Reset
+          </button>
+        </div>
+      </div>
+
+      <div id="sample-notice" class="info-pill hidden"></div>
+      <div id="alternatives-container" class="duel-cards-grid"></div>
+
+      <div class="panel-footer">
+        <span id="alt-count-label" class="muted-meta">2 ide usaha aktif</span>
+        <button type="button" id="btn-next-step-2" class="btn btn-primary btn-lg">
+          Lanjut ke Prioritas →
+        </button>
+      </div>
+    </section>
+
+    <!-- ============================================================
+         STEP 2: PRIORITAS (SANTAI: 4 GAYA MAIN | TELITI: 15 PAIRWISE AHP)
+         ============================================================ -->
+    <section id="panel-step-2" class="step-panel hidden">
+      <div class="panel-head">
+        <div>
+          <h2 id="step2-heading">2. Pilih Gaya Mainmu</h2>
+          <p id="step2-desc" class="panel-desc">
+            Setiap gaya main memetakan langsung ke matriks pairwise AHP 6×6 yang sudah terverifikasi
+            konsisten (<code>CR &lt; 0,02</code>).
+          </p>
+        </div>
+        <div class="panel-toolbar">
+          <button type="button" id="btn-reset-ahp" class="btn btn-ghost hidden">
+            Setel Sama Penting (1:1)
+          </button>
+        </div>
+      </div>
+
+      <!-- MODE SANTAI VIEW -->
+      <div id="view-santai-priorities">
+        <div id="custom-priority-banner" class="custom-priority-strip hidden"></div>
+        <div id="preset-cards-container" class="preset-grid"></div>
+        <div id="santai-cr-proof" class="proof-strip"></div>
+      </div>
+
+      <!-- MODE TELITI VIEW -->
+      <div id="view-teliti-ahp" class="hidden">
+        <div id="ahp-metrics-bar" class="ahp-metrics-grid"></div>
+        <div id="ahp-cr-banner" class="alert-banner hidden" role="alert"></div>
+        <div id="ahp-pairs-container" class="pairs-grid"></div>
+        <div class="weights-panel">
+          <div class="weights-panel-head">
+            <h3>Bobot Prioritas AHP Aktif</h3>
+            <span class="mono-chip">Total = 100,00%</span>
+          </div>
+          <div id="ahp-weights-bars" class="weights-bars-grid"></div>
+        </div>
+      </div>
+
+      <div class="panel-footer">
+        <button type="button" id="btn-back-step-1" class="btn btn-ghost">
+          ← Kembali
+        </button>
+        <button type="button" id="btn-run-duel" class="btn btn-coral btn-lg">
+          Tentukan Pemenangnya!
+        </button>
+      </div>
+    </section>
+
+    <!-- ============================================================
+         STEP 3: HASIL & CHOREOGRAPHED PROCESS STAGE
+         ============================================================ -->
+    <section id="panel-step-3" class="step-panel hidden">
+      <!-- 3-STAGE CHOREOGRAPHED CALCULATION PANEL -->
+      <div id="process-panel" class="process-card">
+        <div id="process-expanded" class="process-body">
+          <div class="process-title-row">
+            <span class="process-heading">Menghitung Keputusan (AHP + TOPSIS)</span>
+            <span class="mono-chip" id="process-timer-label">Memproses...</span>
+          </div>
+          <div class="process-steps">
+            <div class="proc-step" data-proc-step="1">
+              <span class="proc-code">01 · VALIDATOR INPUT</span>
+              <span class="proc-status" data-proc-status="1">SIAP</span>
+            </div>
+            <div class="proc-step" data-proc-step="2">
+              <span class="proc-code">02 · MESIN AHP</span>
+              <span class="proc-status" data-proc-status="2">SIAP</span>
+            </div>
+            <div class="proc-step" data-proc-step="3">
+              <span class="proc-code">03 · RANKING TOPSIS</span>
+              <span class="proc-status" data-proc-status="3">SIAP</span>
+            </div>
+          </div>
+        </div>
+
+        <div id="process-collapsed" class="process-strip hidden">
+          <button type="button" id="btn-toggle-proc-log" class="proc-log-toggle">
+            ✓ 3 Tahap Hitung Selesai · Lihat Log ▾
+          </button>
+          <div class="proc-strip-actions">
+            <button type="button" id="btn-edit-input" class="btn btn-ghost btn-sm">
+              ← Edit Input
+            </button>
+            <button type="button" id="btn-rerun-duel" class="btn btn-primary-soft btn-sm">
+              Ulangi
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- RESULTS WRAPPER (REVEALED AFTER CHOREOGRAPHY) -->
+      <div id="results-wrapper" class="results-wrapper hidden">
+        <!-- STICKY SCROLL-SPY SUB-NAV -->
+        <nav class="result-subnav" id="result-subnav" aria-label="Navigasi bagian hasil">
+          <a href="#sec-ringkasan" class="subnav-link is-active" data-spy-link="sec-ringkasan">Ringkasan</a>
+          <a href="#sec-visual" class="subnav-link" data-spy-link="sec-visual">Visual Skor</a>
+          <a href="#sec-whatif" class="subnav-link" data-spy-link="sec-whatif">What-If</a>
+          <a href="#sec-rumus" class="subnav-link" data-spy-link="sec-rumus">Dapur Rumus</a>
+          <a href="#sec-bukti" class="subnav-link" data-spy-link="sec-bukti">Kartu Bukti</a>
+        </nav>
+
+        <!-- CR WARNING NOTICE ON RESULTS IF CR >= 0.1 -->
+        <div id="result-cr-notice" class="alert-banner hidden" role="alert"></div>
+
+        <!-- 1. RINGKASAN PEMENANG (GACHA REVEAL) -->
+        <section id="sec-ringkasan" class="result-section scroll-reveal">
+          <div id="winner-card-slot"></div>
+          <div id="runners-grid" class="runners-grid"></div>
+        </section>
+
+        <!-- 2. VISUAL SKOR INTERAKTIF (PURE SVG + ANCHORED INFO STRIP) -->
+        <section id="sec-visual" class="result-section card-block scroll-reveal">
+          <div class="section-head-row">
+            <div>
+              <h3>Visual Skor TOPSIS &amp; Kontribusi Kriteria</h3>
+              <p class="panel-desc">
+                Sentuh atau arahkan kursor ke batang skor untuk melihat rincian eksak pada strip info
+                di bawah grafik.
+              </p>
+            </div>
+          </div>
+          <div id="svg-chart-container" class="svg-chart-wrap"></div>
+          <div id="chart-info-strip" class="chart-info-strip" aria-live="polite">
+            Arahkan kursor atau ketuk salah satu batang grafik untuk melihat detail angka.
+          </div>
+        </section>
+
+        <!-- 3. SIMULASI WHAT-IF -->
+        <section id="sec-whatif" class="result-section card-block scroll-reveal">
+          <div class="section-head-row">
+            <div>
+              <h3>Simulasi What-If (Uji Sensitivitas Bobot)</h3>
+              <p class="panel-desc">
+                Geser bobot di bawah ini (otomatis dinormalisasi ke 100%) untuk menguji kestabilan
+                juara.
+              </p>
+            </div>
+            <div class="whatif-head-actions">
+              <span id="whatif-status-pill" class="stability-badge">Pemenang Tetap Stabil ✓</span>
+              <button type="button" id="btn-reset-whatif" class="btn btn-ghost btn-sm">
+                Reset ke Bobot AHP
+              </button>
+            </div>
+          </div>
+          <div id="whatif-sliders" class="whatif-grid"></div>
+          <div id="whatif-ranking" class="whatif-ranking"></div>
+        </section>
+
+        <!-- 4. DAPUR RUMUS (SHOW YOUR WORK) -->
+        <section id="sec-rumus" class="result-section card-block scroll-reveal">
+          <div class="section-head-row">
+            <div>
+              <h3>Dapur Rumus (Audit AHP &amp; TOPSIS)</h3>
+              <p class="panel-desc">
+                Buka tiap langkah untuk mencocokkan matriks dan angka antara langsung dengan Excel.
+              </p>
+            </div>
+          </div>
+          <div id="formula-accordions" class="accordion-stack"></div>
+        </section>
+
+        <!-- 5. KARTU BUKTI & SALIN RINGKASAN -->
+        <section id="sec-bukti" class="result-section card-block scroll-reveal">
+          <div class="section-head-row">
+            <div>
+              <h3>Kartu Bukti &amp; Ringkasan Keputusan</h3>
+              <p class="panel-desc">
+                Catatan sumber data yang mendasari penilaian setiap alternatif usaha.
+              </p>
+            </div>
+            <button type="button" id="btn-copy-summary" class="btn btn-primary-soft btn-sm">
+              Salin Ringkasan Teks
+            </button>
+          </div>
+          <div id="evidence-panel-list" class="evidence-cards-stack"></div>
+        </section>
+      </div>
+    </section>
+  </main>
+
+  <!-- FOOTER BATASAN SISTEM & KEJUJURAN AKADEMIK -->
+  <footer class="site-footer">
+    <div class="container">
+      <div class="footer-card">
+        <div class="footer-heading">Batasan Sistem &amp; Kejujuran Akademik</div>
+        <p class="footer-intro">
+          <strong>Ini atau itu?</strong> membantu menyusun perbandingan objektif memakai AHP &amp;
+          TOPSIS, namun keputusan akhir tetap berada di tangan Anda.
+        </p>
+        <ul class="footer-list">
+          <li>
+            Akurasi rekomendasi bergantung sepenuhnya pada kualitas estimasi dan bukti yang Anda
+            input (<em>garbage in, garbage out</em>).
+          </li>
+          <li>
+            Bobot AHP sensitif terhadap konsistensi (<code>CR &lt; 0,10</code>); uji kestabilan
+            juara menggunakan panel <strong>What-If</strong>.
+          </li>
+          <li>
+            Versi saat ini mengevaluasi 6 kriteria statis dan belum menyertakan proyeksi arus kas
+            dinamis (BEP, NPV, atau IRR).
+          </li>
+        </ul>
+      </div>
+    </div>
+  </footer>
+
+  <!-- FLOATING BACK TO TOP & TOAST -->
+  <button
+    type="button"
+    id="btn-back-to-top"
+    class="back-to-top"
+    aria-label="Kembali ke atas"
+    title="Kembali ke atas"
+  >
+    ↑
+  </button>
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>

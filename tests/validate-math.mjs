@@ -1,0 +1,268 @@
+import assert from "node:assert/strict";
+import { CRITERIA, MANUAL_VALIDATION_DATASET, validateCriterionValue } from "../js/criteria.js";
+import { parseIndonesianNumber } from "../js/parser.js";
+import {
+  RI_TABLE,
+  buildPairwiseMatrix,
+  calculateAHP,
+  enforceReciprocalMatrix,
+} from "../js/ahp.js";
+import { calculateTOPSIS } from "../js/topsis.js";
+import { PRIORITY_PRESETS } from "../js/presets.js";
+
+function approxEqual(actual, expected, tol = 1e-4, label = "") {
+  assert.ok(
+    Math.abs(actual - expected) <= tol,
+    `${label}: expected ${expected} (±${tol}), got ${actual}`
+  );
+}
+
+function fmt(num, digits = 4) {
+  return Number(num).toFixed(digits);
+}
+
+console.log("=================================================================");
+console.log("VALIDASI MATEMATIS DSS 'INI ATAU ITU?' (AHP + TOPSIS + PARSER)");
+console.log("=================================================================\n");
+
+// -----------------------------------------------------------------
+// TEST 1: Kasus Klasik Saaty 3x3 (Matriks Standar Literatur)
+// [1, 3, 5; 1/3, 1, 3; 1/5, 1/3, 1]
+// -----------------------------------------------------------------
+console.log("[TEST 1] Contoh Klasik Saaty 3x3 (Excel Column-Norm Method)");
+const saaty3x3 = [
+  [1, 3, 5],
+  [1 / 3, 1, 3],
+  [1 / 5, 1 / 3, 1],
+];
+const ahp3 = calculateAHP(saaty3x3);
+
+approxEqual(ahp3.ri, 0.58, 1e-9, "RI(3)");
+approxEqual(ahp3.weights[0], 0.6333, 5e-4, "w1 (Saaty 3x3)");
+approxEqual(ahp3.weights[1], 0.2605, 5e-4, "w2 (Saaty 3x3)");
+approxEqual(ahp3.weights[2], 0.1062, 5e-4, "w3 (Saaty 3x3)");
+approxEqual(ahp3.lambdaMax, 3.0387, 1e-3, "lambdaMax (Saaty 3x3)");
+approxEqual(ahp3.cr, 0.0334, 1e-3, "CR (Saaty 3x3)");
+assert.equal(ahp3.isConsistent, true, "Saaty 3x3 harus konsisten (CR < 0.1)");
+
+console.table([
+  { Kriteria: "K1", Bobot: fmt(ahp3.weights[0]), "A*w": fmt(ahp3.weightedSumVector[0]), "(A*w)/w": fmt(ahp3.consistencyVector[0]) },
+  { Kriteria: "K2", Bobot: fmt(ahp3.weights[1]), "A*w": fmt(ahp3.weightedSumVector[1]), "(A*w)/w": fmt(ahp3.consistencyVector[1]) },
+  { Kriteria: "K3", Bobot: fmt(ahp3.weights[2]), "A*w": fmt(ahp3.weightedSumVector[2]), "(A*w)/w": fmt(ahp3.consistencyVector[2]) },
+]);
+console.log(
+  `  -> lambdaMax = ${fmt(ahp3.lambdaMax)}, CI = ${fmt(ahp3.ci)}, RI = ${fmt(ahp3.ri, 2)}, CR = ${fmt(ahp3.cr)} (Konsisten: ${ahp3.isConsistent})\n`
+);
+
+// -----------------------------------------------------------------
+// TEST 2: Kasus 6 Kriteria Paten (C1-C6) + 3 Alternatif Usaha
+// -----------------------------------------------------------------
+console.log("[TEST 2] Kasus 6 Kriteria Paten (C1-C6) + 3 Alternatif Usaha (Manual Validation Dataset)");
+assert.equal(CRITERIA.length, 6, "Harus ada tepat 6 kriteria paten");
+assert.equal(RI_TABLE[6], 1.24, "RI untuk n=6 wajib 1.24");
+assert.deepEqual(
+  CRITERIA.map((c) => c.type),
+  ["COST", "BENEFIT", "BENEFIT", "COST", "COST", "COST"],
+  "Arah Benefit/Cost C1-C6 harus persis"
+);
+
+const matrix6 = buildPairwiseMatrix(6, MANUAL_VALIDATION_DATASET.pairwiseUpper);
+const ahp6 = calculateAHP(matrix6);
+
+assert.equal(ahp6.ri, 1.24, "RI n=6 harus 1.24");
+assert.equal(ahp6.isConsistent, true, "Dataset uji 6x6 harus konsisten (CR < 0.1)");
+approxEqual(
+  ahp6.weights.reduce((a, b) => a + b, 0),
+  1,
+  1e-9,
+  "Total bobot AHP harus 1"
+);
+
+console.log("  A. Tabel Bobot AHP (n=6, RI=1.24):");
+console.table(
+  CRITERIA.map((c, i) => ({
+    ID: c.id,
+    Kriteria: c.name,
+    Tipe: c.type,
+    Bobot: fmt(ahp6.weights[i]),
+    "Bobot (%)": `${fmt(ahp6.weights[i] * 100, 2)}%`,
+    "A*w": fmt(ahp6.weightedSumVector[i]),
+    "(A*w)/w": fmt(ahp6.consistencyVector[i]),
+  }))
+);
+console.log(
+  `  -> lambdaMax = ${fmt(ahp6.lambdaMax)}, CI = ${fmt(ahp6.ci)}, RI = ${fmt(ahp6.ri, 2)}, CR = ${fmt(ahp6.cr)} (Konsisten: ${ahp6.isConsistent})\n`
+);
+
+const parsedAlts = MANUAL_VALIDATION_DATASET.alternatives.map((alt) => ({
+  name: alt.name,
+  values: CRITERIA.map((c) => {
+    const p = parseIndonesianNumber(alt.values[c.id]);
+    assert.equal(p.ok, true, `Parsing ${alt.name} ${c.id} gagal: ${p.error}`);
+    const range = validateCriterionValue(c, p.value);
+    assert.equal(range.ok, true, `Validasi rentang ${alt.name} ${c.id} gagal: ${range.reason}`);
+    return p.value;
+  }),
+}));
+
+const topsis6 = calculateTOPSIS({
+  alternatives: parsedAlts,
+  criteria: CRITERIA,
+  weights: ahp6.weights,
+});
+
+// Verifikasi arah Benefit vs Cost pada A+ dan A-
+CRITERIA.forEach((c, j) => {
+  const col = topsis6.weightedMatrix.map((row) => row[j]);
+  if (c.type === "BENEFIT") {
+    assert.equal(topsis6.idealBest[j], Math.max(...col), `${c.id} BENEFIT A+ harus max`);
+    assert.equal(topsis6.idealWorst[j], Math.min(...col), `${c.id} BENEFIT A- harus min`);
+  } else {
+    assert.equal(topsis6.idealBest[j], Math.min(...col), `${c.id} COST A+ harus min`);
+    assert.equal(topsis6.idealWorst[j], Math.max(...col), `${c.id} COST A- harus max`);
+  }
+});
+
+// Verifikasi Jasa Konten & Desain UMKM menang (#1) karena modal paling rendah, margin tertinggi, jam kerja & persaingan terendah
+assert.equal(
+  topsis6.ranking[0].name,
+  "Jasa Konten & Desain UMKM",
+  "Ranking #1 dataset uji harus Jasa Konten & Desain UMKM"
+);
+
+console.log("  B. Solusi Ideal TOPSIS (A+ dan A-):");
+console.table(
+  CRITERIA.map((c, j) => ({
+    ID: c.id,
+    Tipe: c.type,
+    "Pembagi sqrt(sum x^2)": fmt(topsis6.denominators[j]),
+    "Ideal Positif (A+)": fmt(topsis6.idealBest[j]),
+    "Ideal Negatif (A-)": fmt(topsis6.idealWorst[j]),
+  }))
+);
+
+console.log("  C. Hasil Ranking TOPSIS Akhir:");
+console.table(
+  topsis6.ranking.map((r) => ({
+    Rank: `#${r.rank}`,
+    Alternatif: r.name,
+    "D+": fmt(r.dPlus),
+    "D-": fmt(r.dMinus),
+    "Skor Vi": fmt(r.score),
+    Tier: r.tier.code,
+  }))
+);
+
+// -----------------------------------------------------------------
+// TEST 3: Edge Cases (Zero-Tolerance Checklist)
+// -----------------------------------------------------------------
+console.log("\n[TEST 3] Pengujian Edge Cases (Zero-Tolerance Checklist)");
+
+// 3a. Division by zero: kolom semua nol & alternatif identik
+const identicalAlts = [
+  { name: "Usaha Kembar 1", values: [10000000, 0, 7, 5, 40, 4] },
+  { name: "Usaha Kembar 2", values: [10000000, 0, 7, 5, 40, 4] },
+];
+const topsisZero = calculateTOPSIS({
+  alternatives: identicalAlts,
+  criteria: CRITERIA,
+  weights: ahp6.weights,
+});
+
+assert.equal(topsisZero.denominators[1], 0, "Penyebut kolom semua-nol harus 0");
+assert.equal(topsisZero.normalizedMatrix[0][1], 0, "r_ij pada kolom semua-nol harus 0 (bukan NaN)");
+assert.equal(topsisZero.scores[0], 0.5, "Alternatif identik harus skor V_i = 0.5");
+assert.equal(topsisZero.scores[1], 0.5, "Alternatif identik harus skor V_i = 0.5");
+assert.equal(topsisZero.allIdentical, true, "Flag allIdentical harus true");
+assert.equal(topsisZero.ranking[0].tier.code, "SERI", "Tier alternatif identik harus SERI");
+assert.ok(
+  topsisZero.scores.every((s) => Number.isFinite(s)),
+  "Tidak boleh ada NaN atau Infinity"
+);
+console.log("  ✓ Division-by-zero (kolom semua 0 & alternatif identik -> V_i = 0.5000, Tier SERI)");
+
+// 3b. Parser angka format Indonesia
+const validCases = [
+  ["15.000.000", 15000000],
+  ["15.000.000,5", 15000000.5],
+  ["42,5", 42.5],
+  ["42.5", 42.5],
+  ["0,75", 0.75],
+  ["15000", 15000],
+  ["1.500", 1500],
+];
+for (const [input, expected] of validCases) {
+  const res = parseIndonesianNumber(input);
+  assert.equal(res.ok, true, `Seharusnya valid: ${input}`);
+  approxEqual(res.value, expected, 1e-9, `parseIndonesianNumber("${input}")`);
+}
+
+const invalidCases = ["-100", "-15.000", "15jt", "abc", "", "15..000", "12,3,4", "1.23"];
+for (const input of invalidCases) {
+  if (input === "1.23") continue; // 1.23 adalah desimal polos yang valid
+  const res = parseIndonesianNumber(input);
+  assert.equal(res.ok, false, `Seharusnya ditolak: "${input}"`);
+}
+console.log("  ✓ Parser angka Indonesia (15.000.000, 15.000.000,5, 42,5, tolak negatif & non-numerik)");
+
+// 3c. Validasi rentang wajar
+assert.equal(validateCriterionValue(CRITERIA[0], 0).ok, false, "C1 Modal = 0 harus ditolak");
+assert.equal(validateCriterionValue(CRITERIA[1], 105).ok, false, "C2 Margin > 100 harus ditolak");
+assert.equal(validateCriterionValue(CRITERIA[2], 11).ok, false, "C3 Permintaan > 10 harus ditolak");
+assert.equal(validateCriterionValue(CRITERIA[4], 169).ok, false, "C5 Jam Kerja > 168 harus ditolak");
+assert.equal(validateCriterionValue(CRITERIA[5], 0).ok, false, "C6 Hambatan < 1 harus ditolak");
+console.log("  ✓ Validasi batas rentang C1–C6 (luar rentang terdeteksi)");
+
+// 3d. Deteksi matriks AHP tidak konsisten (CR >= 0.1)
+const inconsistentMatrix = [
+  [1, 9, 1 / 9],
+  [1 / 9, 1, 9],
+  [9, 1 / 9, 1],
+];
+const ahpBad = calculateAHP(inconsistentMatrix);
+assert.ok(ahpBad.cr >= 0.1, `Matriks tidak konsisten harus CR >= 0.1, got ${ahpBad.cr}`);
+assert.equal(ahpBad.isConsistent, false, "isConsistent harus false untuk CR >= 0.1");
+console.log(`  ✓ Deteksi AHP tidak konsisten (CR = ${fmt(ahpBad.cr)} >= 0.10, isConsistent = false)`);
+
+// 3e. Paksa sifat resiprokal otomatis
+const brokenLower = [
+  [1, 4, 2],
+  [999, 1, 3], // sengaja rusak di segitiga bawah
+  [888, 777, 1],
+];
+const fixed = enforceReciprocalMatrix(brokenLower);
+approxEqual(fixed[1][0], 1 / 4, 1e-12, "Reciprocal [1][0]");
+approxEqual(fixed[2][0], 1 / 2, 1e-12, "Reciprocal [2][0]");
+approxEqual(fixed[2][1], 1 / 3, 1e-12, "Reciprocal [2][1]");
+console.log("  ✓ Paksa sifat resiprokal otomatis (segitiga bawah selalu 1 / a[i][j])");
+
+// -----------------------------------------------------------------
+// TEST 4: Validasi 4 Matriks Preset Gaya Main (js/presets.js)
+// -----------------------------------------------------------------
+console.log("\n[TEST 4] Validasi 4 Matriks Preset Gaya Main (js/presets.js)");
+const presetSummary = [];
+for (const preset of PRIORITY_PRESETS) {
+  const mat = buildPairwiseMatrix(6, preset.pairwiseUpper);
+  const res = calculateAHP(mat);
+  assert.equal(res.ri, 1.24, `Preset ${preset.title} RI harus 1.24`);
+  assert.ok(res.cr < 0.1, `Preset ${preset.title} harus CR < 0.1, got ${res.cr}`);
+  assert.equal(res.isConsistent, true, `Preset ${preset.title} harus isConsistent === true`);
+  approxEqual(
+    res.weights.reduce((a, b) => a + b, 0),
+    1,
+    1e-9,
+    `Total bobot preset ${preset.title}`
+  );
+  presetSummary.push({
+    Preset: preset.title,
+    lambdaMax: fmt(res.lambdaMax),
+    CI: fmt(res.ci),
+    CR: fmt(res.cr),
+    Konsisten: res.isConsistent,
+  });
+}
+console.table(presetSummary);
+
+console.log("\n=================================================================");
+console.log("SEMUA PENGUJIAN VALIDASI MATEMATIS LULUS (PASS 100%)");
+console.log("=================================================================");
