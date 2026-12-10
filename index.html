@@ -11,30 +11,83 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link
-    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap"
+    href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700;800&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap"
     rel="stylesheet"
   />
   <link rel="stylesheet" href="./css/style.css" />
 </head>
 <body>
-  <!-- GPU-FRIENDLY AURORA GLASS BACKGROUND LAYER -->
+  <!-- GPU-FRIENDLY BOOKEND 2-LAYER CROSSFADE AURORA (30% TOP · 40% CLEAN · 30% BOTTOM) -->
   <div class="aurora-bg" aria-hidden="true">
-    <span class="aurora-orb orb-1"></span>
-    <span class="aurora-orb orb-2"></span>
-    <span class="aurora-orb orb-3"></span>
-    <span class="aurora-orb orb-4"></span>
+    <div class="aurora-layer aurora-layer-santai">
+      <div class="aurora-cluster aurora-top-santai"></div>
+      <div class="aurora-cluster aurora-bottom-santai"></div>
+    </div>
+    <div class="aurora-layer aurora-layer-teliti">
+      <div class="aurora-cluster aurora-top-teliti"></div>
+      <div class="aurora-cluster aurora-bottom-teliti"></div>
+    </div>
   </div>
 
   <!-- SINGLE-ROW STICKY HEADER -->
   <header class="site-header" id="site-header">
     <div class="container header-row">
-      <a href="#top" class="brand" id="brand-link">
-        <span class="brand-dot-pair" aria-hidden="true">
-          <span class="dot-ini"></span>
-          <span class="dot-itu"></span>
+      <a href="#top" class="brand brand-logo" id="brand-link" aria-label="Ini atau itu? — Pembanding IDE Usaha simple tapi lengkap!">
+        <svg class="brand-logo-svg" width="44" height="38" viewBox="0 0 64 56" fill="none" aria-hidden="true">
+          <defs>
+            <linearGradient id="brandAuroraQuestionGrad" gradientUnits="userSpaceOnUse" x1="25" y1="5.2" x2="36" y2="48">
+              <stop offset="6%" class="brand-q-stop-1" />
+              <stop offset="50%" class="brand-q-stop-2" />
+              <stop offset="94%" class="brand-q-stop-3" />
+            </linearGradient>
+          </defs>
+          <!-- Stamp INI & ITU mengapit batang ? tanpa overlap -->
+          <g transform="rotate(-8 32 28)">
+            <line x1="4" y1="21" x2="60" y2="21" stroke="rgba(24, 19, 31, 0.24)" stroke-width="1.2" stroke-linecap="round" />
+            <text x="12" y="31" text-anchor="middle" class="brand-stamp-text">INI</text>
+            <text x="52" y="31" text-anchor="middle" class="brand-stamp-text">ITU</text>
+            <line x1="4" y1="35" x2="60" y2="35" stroke="rgba(24, 19, 31, 0.24)" stroke-width="1.2" stroke-linecap="round" />
+          </g>
+          <!-- Giant Iridescent Aurora ? Vektor Piercing Stamp -->
+          <g class="brand-q-mark">
+            <path
+              d="M21.5 16.5 C21.5 9.2 26.8 5.2 33.4 5.2 C40.6 5.2 45.2 9.4 45.2 15.6 C45.2 21.1 41.9 24.1 37.9 26.8 C35.3 28.6 34.4 30.2 34.4 33.2 L34.4 34.8 L28.2 34.8 L28.2 32.6 C28.2 28.1 30.0 25.3 33.5 22.8 C36.5 20.6 38.4 18.8 38.4 15.8 C38.4 12.8 36.2 10.9 33.1 10.9 C29.8 10.9 27.6 13.0 27.4 16.5 Z"
+              fill="url(#brandAuroraQuestionGrad)"
+              stroke="var(--header-halo)"
+              stroke-width="2.2"
+              stroke-linejoin="round"
+              style="paint-order: stroke fill"
+            />
+            <circle
+              cx="31.3"
+              cy="43.8"
+              r="4.1"
+              fill="url(#brandAuroraQuestionGrad)"
+              stroke="var(--header-halo)"
+              stroke-width="2.2"
+              stroke-linejoin="round"
+              style="paint-order: stroke fill"
+            />
+          </g>
+        </svg>
+        <span class="brand-wordmark-wrap">
+          <span class="brand-wordmark">
+            <span class="wm-strong">Ini</span><span class="brand-loop-word">
+              <svg class="brand-hand-loop" viewBox="0 0 88 38" preserveAspectRatio="none" aria-hidden="true">
+                <path
+                  d="M12 9 C28 2, 68 2, 81 13 C88 21, 79 33, 52 35 C24 37, 4 30, 5 18 C6 10, 18 5, 34 6"
+                  fill="none"
+                  stroke-width="2.1"
+                  stroke-linecap="round"
+                  vector-effect="non-scaling-stroke"
+                />
+              </svg>
+              <span class="wm-atau">atau</span>
+            </span><span class="wm-strong">itu</span><span class="wm-q">?</span>
+          </span>
+          <span class="brand-tagline brand-tag-santai">Pembanding IDE Usaha simple tapi lengkap!</span>
+          <span class="brand-tagline brand-tag-teliti">DSS · AHP-TOPSIS · Tervalidasi</span>
         </span>
-        <span class="brand-title">Ini atau itu?</span>
-        <span class="brand-tag">AHP-TOPSIS</span>
       </a>
 
       <div class="mode-switcher" role="tablist" aria-label="Pilih mode aplikasi">
@@ -64,7 +117,7 @@
   </header>
 
   <main id="top" class="container app-main">
-    <!-- MODE SANTAI HERO -->
+    <!-- MODE SANTAI HERO + SHOWCASE COBA CONTOH CEPAT -->
     <section id="hero-santai" class="hero-card entrance-item" style="--stagger: 0">
       <div class="hero-eyebrow">Mode Santai • Cepat 1 Menit</div>
       <h1>Bingung pilih ide usaha? <span class="hero-accent">Aduin aja di sini.</span></h1>
@@ -72,25 +125,73 @@
         Isi santai pakai bahasa sehari-hari, hasilnya tetap dihitung jujur oleh mesin matematika
         AHP &amp; TOPSIS.
       </p>
-      <div class="quick-examples-row">
-        <span class="quick-label">Coba Contoh Cepat:</span>
+
+      <div class="showcase-card" id="showcase-quick-examples">
+        <div class="showcase-head">
+          <div>
+            <h2 class="showcase-title">Coba Contoh Cepat</h2>
+            <p class="showcase-hint">
+              Males ngetik dari nol? Pilih skenario siap pakai di bawah atau acak ide usaha buat
+              langsung diadu.
+            </p>
+          </div>
+          <button type="button" id="btn-random-example" class="btn-randomize">
+            <svg class="btn-svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="16 3 21 3 21 8"></polyline>
+              <line x1="4" y1="20" x2="21" y2="3"></line>
+              <polyline points="21 16 21 21 16 21"></polyline>
+              <line x1="15" y1="15" x2="21" y2="21"></line>
+              <line x1="4" y1="4" x2="9" y2="9"></line>
+            </svg>
+            <span>Acak Contoh</span>
+          </button>
+        </div>
         <div id="quick-examples-container" class="quick-chips"></div>
+        <div id="active-scenario-pill" class="active-scenario-pill hidden"></div>
       </div>
     </section>
 
-    <!-- MODE TELITI GUIDE BOX -->
+    <!-- MODE TELITI EXECUTIVE BRIEFING CARD -->
     <section id="hero-teliti" class="teliti-banner entrance-item hidden" style="--stagger: 0">
-      <div class="teliti-banner-copy">
-        <div class="hero-eyebrow">Mode Teliti • Full Akademik &amp; Audit Excel</div>
-        <h2>Alur Mode Teliti (3 Langkah)</h2>
-        <p>
-          <strong>1.</strong> Isi nilai presisi format Indonesia + Kartu Bukti →
-          <strong>2.</strong> Atur 15 pasangan matriks AHP (<code>CR &lt; 0,10</code>) →
-          <strong>3.</strong> Audit skor TOPSIS &amp; seluruh tabel Dapur Rumus.
-        </p>
+      <div class="teliti-brief-head">
+        <div>
+          <div class="hero-eyebrow">Mode Teliti • Full Akademik &amp; Audit Excel</div>
+          <h2>Panduan Kerja Mode Teliti</h2>
+        </div>
+        <div class="teliti-spec-pills">
+          <span class="spec-pill">6 Kriteria</span>
+          <span class="spec-pill">Syarat CR &lt; 0,10</span>
+          <span class="spec-pill">Audit Dapur Rumus</span>
+        </div>
       </div>
-      <div class="teliti-banner-actions">
-        <button type="button" id="btn-load-sample" class="btn btn-accent">
+
+      <div class="teliti-steps-grid">
+        <div class="teliti-step-card">
+          <span class="teliti-step-num">01</span>
+          <div>
+            <strong>Input Data &amp; Bukti</strong>
+            <p>Isi angka format Indonesia untuk C1–C6 atau tarik data pasar lewat Riset AI.</p>
+          </div>
+        </div>
+        <div class="teliti-step-card">
+          <span class="teliti-step-num">02</span>
+          <div>
+            <strong>Bobot 15 Pasangan AHP</strong>
+            <p>Atur matriks pairwise Saaty 1–9 dengan pengecekan konsistensi live CR &lt; 0,10.</p>
+          </div>
+        </div>
+        <div class="teliti-step-card">
+          <span class="teliti-step-num">03</span>
+          <div>
+            <strong>Audit Skor &amp; What-If</strong>
+            <p>Cocokkan seluruh tabel antara TOPSIS dengan Excel dan uji sensitivitas bobot.</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="teliti-brief-footer">
+        <span class="muted-meta">Ingin langsung mencocokkan hitungan manual Excel?</span>
+        <button type="button" id="btn-load-sample" class="btn btn-teliti-sample">
           Muat Kasus Uji Validasi Manual
         </button>
       </div>
@@ -130,22 +231,13 @@
         <div>
           <h2 id="step1-heading">1. Masukkan Ide Usaha yang Mau Diadu</h2>
           <p id="step1-desc" class="panel-desc">
-            Tambahkan 2 hingga 4 ide usaha. Pakai chip preset atau ketik angkanya langsung—data
-            aman saat pindah ke Mode Teliti.
+            Bandingkan 2–4 ide usaha sekaligus. Geser angka sesuai perkiraanmu—tidak harus persis
+            100%.
           </p>
         </div>
         <div class="panel-toolbar">
           <button type="button" id="btn-add-alt" class="btn btn-primary-soft">
             + Tambah Ide
-          </button>
-          <button
-            type="button"
-            class="btn btn-ai-future"
-            disabled
-            title="Akan terhubung ke Cloudflare Worker Proxy (LLM & Tavily) di Fase 4"
-          >
-            <span>Riset Data Otomatis · Fase 4</span>
-            <span class="mini-badge">Segera</span>
           </button>
           <button type="button" id="btn-reset-all" class="btn btn-ghost">
             Reset
@@ -172,8 +264,8 @@
         <div>
           <h2 id="step2-heading">2. Pilih Gaya Mainmu</h2>
           <p id="step2-desc" class="panel-desc">
-            Setiap gaya main memetakan langsung ke matriks pairwise AHP 6×6 yang sudah terverifikasi
-            konsisten (<code>CR &lt; 0,02</code>).
+            Pilih gaya yang paling cocok dengan kondisimu sekarang—bobot di balik layar otomatis
+            terhitung pakai rumus AHP valid.
           </p>
         </div>
         <div class="panel-toolbar">
@@ -209,7 +301,7 @@
           ← Kembali
         </button>
         <button type="button" id="btn-run-duel" class="btn btn-coral btn-lg">
-          Tentukan Pemenangnya!
+          Adu Ide &amp; Lihat Pemenang!
         </button>
       </div>
     </section>
@@ -299,8 +391,8 @@
             <div>
               <h3>Simulasi What-If (Uji Sensitivitas Bobot)</h3>
               <p class="panel-desc">
-                Geser bobot di bawah ini (otomatis dinormalisasi ke 100%) untuk menguji kestabilan
-                juara.
+                Geser bobot di bawah buat ngecek apakah pemenangnya berubah (otomatis dinormalisasi
+                ke 100%).
               </p>
             </div>
             <div class="whatif-head-actions">
@@ -312,6 +404,50 @@
           </div>
           <div id="whatif-sliders" class="whatif-grid"></div>
           <div id="whatif-ranking" class="whatif-ranking"></div>
+        </section>
+
+        <!-- 3B. SHARE SECTION CARD (KARTU RINGKASAN 4:5) -->
+        <section id="sec-share" class="result-section share-section-card scroll-reveal">
+          <div class="share-preview-badge" aria-hidden="true">
+            <svg class="share-mini-svg" viewBox="0 0 64 80" fill="none">
+              <defs>
+                <linearGradient id="shareMiniGrad" x1="0" y1="0" x2="64" y2="80" gradientUnits="userSpaceOnUse">
+                  <stop offset="0%" stop-color="#7C3AED" />
+                  <stop offset="50%" stop-color="#DB2777" />
+                  <stop offset="100%" stop-color="#0891B2" />
+                </linearGradient>
+              </defs>
+              <rect x="2" y="2" width="60" height="76" rx="12" fill="rgba(255,255,255,0.92)" stroke="url(#shareMiniGrad)" stroke-width="2" />
+              <rect x="10" y="12" width="24" height="5" rx="2.5" fill="url(#shareMiniGrad)" opacity="0.85" />
+              <rect x="10" y="24" width="44" height="18" rx="6" fill="rgba(124,58,237,0.12)" />
+              <rect x="10" y="48" width="44" height="6" rx="3" fill="rgba(37,99,235,0.22)" />
+              <rect x="10" y="58" width="32" height="6" rx="3" fill="rgba(16,185,129,0.28)" />
+              <text x="52" y="72" text-anchor="end" font-family="JetBrains Mono, monospace" font-size="8" font-weight="700" fill="#5B21B6">4:5</text>
+            </svg>
+          </div>
+          <div class="share-section-copy">
+            <span class="hero-eyebrow" style="margin-bottom:4px">KARTU RINGKASAN 1080×1350</span>
+            <h3>Share hasil keputusan mu dengan Ini atau itu? Yuk!</h3>
+            <p class="panel-desc">
+              Otomatis jadi kartu ringkasan estetik 4:5 lengkap dengan skor TOPSIS &amp; caption
+              siap kirim ke WhatsApp atau Story.
+            </p>
+            <div class="share-section-actions">
+              <button type="button" id="btn-open-share-modal" class="btn btn-coral">
+                <svg class="btn-svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <circle cx="18" cy="5" r="3"></circle>
+                  <circle cx="6" cy="12" r="3"></circle>
+                  <circle cx="18" cy="19" r="3"></circle>
+                  <line x1="8.59" y1="13.51" x2="15.42" y2="17.49"></line>
+                  <line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line>
+                </svg>
+                <span>Preview &amp; Share Yuk!</span>
+              </button>
+              <button type="button" id="btn-share-new-idea" class="btn btn-ghost">
+                + Adu Ide Lain →
+              </button>
+            </div>
+          </div>
         </section>
 
         <!-- 4. DAPUR RUMUS (SHOW YOUR WORK) -->
@@ -357,8 +493,8 @@
         </p>
         <ul class="footer-list">
           <li>
-            Akurasi rekomendasi bergantung sepenuhnya pada kualitas estimasi dan bukti yang Anda
-            input (<em>garbage in, garbage out</em>).
+            Akurasi rekomendasi bergantung pada kualitas data estimasi dan validitas bukti pasar
+            yang Anda masukkan.
           </li>
           <li>
             Bobot AHP sensitif terhadap konsistensi (<code>CR &lt; 0,10</code>); uji kestabilan
@@ -372,6 +508,107 @@
       </div>
     </div>
   </footer>
+
+  <!-- RESEARCH AI + TAVILY MODAL (DIRECT CHILD OF BODY, z-index: 80) -->
+  <div
+    id="research-modal"
+    class="research-modal hidden"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="research-modal-title"
+  >
+    <div class="research-backdrop" data-modal-close="true"></div>
+    <div class="research-dialog">
+      <div class="research-dialog-head">
+        <div>
+          <span class="hero-eyebrow" style="margin-bottom:2px">RISET PASAR OTOMATIS</span>
+          <h3 id="research-modal-title">Riset Ide Usaha</h3>
+        </div>
+        <button
+          type="button"
+          id="btn-close-research-modal"
+          class="modal-close-btn"
+          aria-label="Tutup modal riset"
+        >
+          ×
+        </button>
+      </div>
+
+      <div id="research-modal-body" class="research-dialog-body"></div>
+
+      <div id="research-modal-footer" class="research-dialog-footer">
+        <button type="button" id="btn-cancel-research" class="btn btn-ghost">
+          Batal
+        </button>
+        <button type="button" id="btn-apply-research" class="btn btn-coral hidden">
+          Terapkan ke Form &amp; Kartu Bukti
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- SHARE PREVIEW MODAL (DIRECT CHILD OF BODY, z-index: 85) -->
+  <div
+    id="share-modal"
+    class="share-modal hidden"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="share-modal-title"
+  >
+    <div class="research-backdrop" data-share-close="true"></div>
+    <div class="share-dialog">
+      <div class="research-dialog-head">
+        <div>
+          <span class="hero-eyebrow" style="margin-bottom:2px">KARTU HASIL 4:5 · 1080×1350</span>
+          <h3 id="share-modal-title">Share Hasil Keputusan</h3>
+        </div>
+        <button
+          type="button"
+          id="btn-close-share-modal"
+          class="modal-close-btn"
+          aria-label="Tutup modal share"
+        >
+          ×
+        </button>
+      </div>
+
+      <div class="share-dialog-body">
+        <div id="share-loading" class="share-loading-box">
+          Menyiapkan kartu ringkasan 1080×1350...
+        </div>
+
+        <div id="share-preview-content" class="share-preview-content hidden">
+          <div class="share-image-stage">
+            <img
+              id="share-card-img"
+              class="share-card-img"
+              alt="Preview kartu hasil perbandingan ide usaha Ini atau itu?"
+            />
+          </div>
+
+          <div class="share-caption-box">
+            <div class="share-caption-label">Caption Otomatis WhatsApp / Story</div>
+            <pre id="share-caption-preview" class="share-caption-text"></pre>
+          </div>
+        </div>
+      </div>
+
+      <div class="share-dialog-footer">
+        <button type="button" id="btn-share-native" class="btn btn-coral share-btn-full" disabled>
+          Bagikan Gambar
+        </button>
+        <div class="share-secondary-row">
+          <button type="button" id="btn-share-download" class="btn btn-primary-soft" disabled>
+            Simpan PNG
+          </button>
+          <button type="button" id="btn-share-copy-caption" class="btn btn-ghost" disabled>
+            Salin Teks
+          </button>
+        </div>
+        <p class="share-fallback-tip">Download nggak jalan? Tahan gambarnya buat nyimpen.</p>
+      </div>
+    </div>
+  </div>
 
   <!-- FLOATING BACK TO TOP & TOAST -->
   <button

@@ -8,7 +8,7 @@ import {
   enforceReciprocalMatrix,
 } from "../js/ahp.js";
 import { calculateTOPSIS } from "../js/topsis.js";
-import { PRIORITY_PRESETS } from "../js/presets.js";
+import { PRIORITY_PRESETS, QUICK_EXAMPLES, getRandomScenario } from "../js/presets.js";
 
 function approxEqual(actual, expected, tol = 1e-4, label = "") {
   assert.ok(
@@ -262,6 +262,56 @@ for (const preset of PRIORITY_PRESETS) {
   });
 }
 console.table(presetSummary);
+
+// -----------------------------------------------------------------
+// TEST 5: Validasi Pool Skenario Cepat (>= 9 Skenario UMKM + Randomize)
+// -----------------------------------------------------------------
+console.log("\n[TEST 5] Validasi Pool Skenario Cepat (js/presets.js)");
+assert.ok(
+  QUICK_EXAMPLES.length >= 9,
+  `Minimal 9 skenario cepat, ditemukan ${QUICK_EXAMPLES.length}`
+);
+
+for (const scenario of QUICK_EXAMPLES) {
+  assert.ok(scenario.alternatives.length >= 2, `Skenario ${scenario.id} minimal 2 alternatif`);
+  const preset = PRIORITY_PRESETS.find((p) => p.id === scenario.presetId);
+  assert.ok(preset, `Preset ${scenario.presetId} untuk ${scenario.id} harus valid`);
+  const ahpPreset = calculateAHP(buildPairwiseMatrix(6, preset.pairwiseUpper));
+
+  const parsedScenarioAlts = scenario.alternatives.map((alt) => {
+    assert.ok(alt.name && alt.name.trim().length >= 3, `Nama alternatif di ${scenario.id} invalid`);
+    const vals = CRITERIA.map((c) => {
+      const p = parseIndonesianNumber(alt.values[c.id]);
+      assert.equal(p.ok, true, `${scenario.id} -> ${alt.name} ${c.id} gagal parse`);
+      const r = validateCriterionValue(c, p.value);
+      assert.equal(r.ok, true, `${scenario.id} -> ${alt.name} ${c.id} keluar rentang: ${r.reason}`);
+      return p.value;
+    });
+    return { name: alt.name, values: vals };
+  });
+
+  const top = calculateTOPSIS({
+    alternatives: parsedScenarioAlts,
+    criteria: CRITERIA,
+    weights: ahpPreset.weights,
+  });
+  assert.ok(
+    top.scores.every((s) => Number.isFinite(s) && s >= 0 && s <= 1),
+    `Skor TOPSIS skenario ${scenario.id} tidak boleh NaN/Infinity`
+  );
+}
+
+for (const scenario of QUICK_EXAMPLES) {
+  const picked = getRandomScenario(scenario.id);
+  assert.notEqual(
+    picked.id,
+    scenario.id,
+    `getRandomScenario("${scenario.id}") tidak boleh mengembalikan ID yang sama`
+  );
+}
+console.log(
+  `  ✓ Seluruh ${QUICK_EXAMPLES.length} skenario cepat valid (C1–C6 dalam rentang, TOPSIS non-NaN, getRandomScenario tidak mengulang)`
+);
 
 console.log("\n=================================================================");
 console.log("SEMUA PENGUJIAN VALIDASI MATEMATIS LULUS (PASS 100%)");
