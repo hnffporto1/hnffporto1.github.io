@@ -527,6 +527,20 @@ function formatSantaiReadout(crit, rawValue) {
   return formatCriterionValue(crit, parsed.value);
 }
 
+function revealVisibleBottomItems() {
+  const scrollBottom = window.innerHeight + (window.scrollY || window.pageYOffset || 0);
+  const docHeight = document.documentElement.scrollHeight;
+  if (scrollBottom < docHeight - 40) return;
+
+  document
+    .querySelectorAll(".reveal-item:not(.is-revealed), .scroll-reveal:not(.is-revealed)")
+    .forEach((el) => {
+      if (el.offsetParent === null) return;
+      el.classList.add("is-revealed");
+      scrollRevealObserver?.unobserve(el);
+    });
+}
+
 function refreshScrollReveal() {
   const targets = Array.from(document.querySelectorAll(".reveal-item, .scroll-reveal"));
   if (targets.length === 0) return;
@@ -568,11 +582,14 @@ function refreshScrollReveal() {
       scrollRevealObserver.observe(el);
     }
   });
+
+  revealVisibleBottomItems();
 }
 
 function updateScrollSpyAndBackToTop() {
   const y = window.scrollY || window.pageYOffset;
   els.btnBackToTop.classList.toggle("is-visible", y > 260);
+  revealVisibleBottomItems();
 
   const ws = getActiveWorkspace();
   if (ws.step !== 3 || els.resultsWrapper.classList.contains("hidden")) return;
@@ -3028,6 +3045,7 @@ function bindEvents() {
     () => {
       syncHeaderHeight();
       scheduleParallaxUpdate();
+      revealVisibleBottomItems();
     },
     { passive: true }
   );
