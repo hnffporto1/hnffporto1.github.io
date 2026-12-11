@@ -1,4 +1,10 @@
 /**
+ * Ini atau Itu?™ — Proprietary Software
+ * Copyright (c) 2026 T. Hanif A. All Rights Reserved.
+ * Official Website: https://hnffporto1.github.io
+ */
+
+/**
  * Parser & Formatter Angka Format Indonesia (titik ribuan, koma desimal).
  * Menolak karakter non-numerik dan nilai negatif secara ketat.
  */

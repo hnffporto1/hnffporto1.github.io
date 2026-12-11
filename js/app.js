@@ -1,3 +1,10 @@
+/**
+ * Ini atau Itu?™ — Proprietary Software
+ * Copyright (c) 2026 T. Hanif A. All Rights Reserved.
+ * Official Website: https://hnffporto1.github.io
+ * Unauthorized copying, mirroring, framing, or redistribution is strictly prohibited.
+ */
+
 import { WORKER_BASE_URL } from "./config.js";
 import { CRITERIA, MANUAL_VALIDATION_DATASET, validateCriterionValue } from "./criteria.js";
 import {
@@ -2995,21 +3002,107 @@ function bindEvents() {
   );
 }
 
-// Init
-syncHeaderHeight();
-document.fonts?.ready?.then(syncHeaderHeight);
-renderQuickExamples();
-renderPrecisionCases();
-renderAlternatives();
-triggerStaggerIn(els.altContainer, ".duel-card");
-renderStep2();
-syncAllQuickChips();
-syncAllSliderVisuals();
-bindEvents();
-refreshScrollReveal();
-scheduleParallaxUpdate();
+/* ============================================================
+   RUNTIME DOMAIN LOCK & ANTI-IFRAME GUARD (LOCAL DEV SAFE)
+   ============================================================ */
+const OFFICIAL_DOMAIN = "hnffporto1.github.io";
+const OFFICIAL_URL = "https://hnffporto1.github.io";
 
-window.__INI_ATAU_ITU__ = {
-  workerBaseUrl: WORKER_BASE_URL,
-  presets: PRIORITY_PRESETS,
-};
+function isLocalDevEnvironment() {
+  if (typeof window === "undefined" || !window.location) return true;
+  const hostname = String(window.location.hostname || "").toLowerCase();
+  const protocol = String(window.location.protocol || "").toLowerCase();
+  return (
+    hostname === "localhost" ||
+    hostname === "127.0.0.1" ||
+    hostname === "::1" ||
+    hostname === "[::1]" ||
+    protocol === "file:"
+  );
+}
+
+function renderGuardOverlay(title, message) {
+  if (typeof document === "undefined" || !document.body) return;
+  const overlay = document.createElement("div");
+  overlay.className = "domain-guard-overlay";
+  overlay.setAttribute("role", "alertdialog");
+  overlay.setAttribute("aria-modal", "true");
+  overlay.innerHTML = `
+    <div class="domain-guard-card">
+      <h2>${escapeHtml(title)}</h2>
+      <p>${escapeHtml(message)}</p>
+      <a class="domain-guard-btn" href="${OFFICIAL_URL}" target="_top" rel="noopener noreferrer">
+        Buka Situs Resmi Ini atau Itu?™
+      </a>
+    </div>
+  `;
+  document.body.appendChild(overlay);
+}
+
+function enforceOriginAndFrameGuard() {
+  const isLocalDev = isLocalDevEnvironment();
+  if (isLocalDev) return true;
+
+  const hostname = String(window.location.hostname || "").toLowerCase();
+  if (hostname !== OFFICIAL_DOMAIN) {
+    renderGuardOverlay(
+      "Domain Tidak Resmi",
+      "Ini atau Itu?™ adalah perangkat lunak milik T. Hanif A. (All Rights Reserved). Gunakan aplikasi hanya melalui situs resmi hnffporto1.github.io."
+    );
+    return false;
+  }
+
+  let isFramed = false;
+  try {
+    isFramed = window.top !== window.self;
+  } catch {
+    isFramed = true;
+  }
+
+  if (isFramed) {
+    try {
+      window.top.location.replace(OFFICIAL_URL);
+    } catch {
+      renderGuardOverlay(
+        "Tampilan Frame Tidak Diizinkan",
+        "Untuk keamanan dan perlindungan hak cipta, Ini atau Itu?™ tidak dapat disematkan di dalam iframe pihak ketiga."
+      );
+    }
+    return false;
+  }
+
+  return true;
+}
+
+// Init
+if (enforceOriginAndFrameGuard()) {
+  try {
+    console.info(
+      "%cIni atau Itu?™%c Copyright © 2026 T. Hanif A. All Rights Reserved. — https://hnffporto1.github.io",
+      "font-weight:800;color:#7C3AED;font-size:13px;",
+      "color:#524B5C;font-size:12px;"
+    );
+  } catch {
+    // Abaikan jika console tidak tersedia
+  }
+
+  syncHeaderHeight();
+  document.fonts?.ready?.then(syncHeaderHeight);
+  renderQuickExamples();
+  renderPrecisionCases();
+  renderAlternatives();
+  triggerStaggerIn(els.altContainer, ".duel-card");
+  renderStep2();
+  syncAllQuickChips();
+  syncAllSliderVisuals();
+  bindEvents();
+  refreshScrollReveal();
+  scheduleParallaxUpdate();
+
+  window.__INI_ATAU_ITU__ = {
+    owner: "T. Hanif A.",
+    product: "Ini atau Itu?™",
+    workerBaseUrl: WORKER_BASE_URL,
+    presets: PRIORITY_PRESETS,
+  };
+}

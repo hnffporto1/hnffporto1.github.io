@@ -1,4 +1,8 @@
 /**
+ * Ini atau Itu?™ — Proprietary Software
+ * Copyright (c) 2026 T. Hanif A. All Rights Reserved.
+ * Official Website: https://hnffporto1.github.io
+ *
  * Generator Kartu Share PNG 4:5 (1080×1350) murni HTML5 Canvas 2D API
  * + Helper Caption & Text Wrapping tanpa akses DOM di level atas modul.
  */
@@ -510,7 +514,7 @@ export async function renderShareCardCanvas(shareData = {}) {
   );
 
   // 6. FOOTER BRAND PILL
-  const footText = "hnffporto1.github.io  ·  © 2026 T. Hanif A.";
+  const footText = "Ini atau Itu?™  ·  hnffporto1.github.io  ·  © 2026 T. Hanif A.";
   ctx.font = '600 20px "JetBrains Mono", monospace';
   const footW = Math.ceil(ctx.measureText(footText).width + 56);
   const footX = (W - footW) / 2;

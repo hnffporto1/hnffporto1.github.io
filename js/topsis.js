@@ -1,4 +1,10 @@
 /**
+ * Ini atau Itu?™ — Proprietary Software
+ * Copyright (c) 2026 T. Hanif A. All Rights Reserved.
+ * Official Website: https://hnffporto1.github.io
+ */
+
+/**
  * Mesin TOPSIS (Technique for Order of Preference by Similarity to Ideal Solution)
  * Murni tanpa dependensi DOM, dengan perlindungan penuh terhadap division by zero.
  */

@@ -1,4 +1,10 @@
 /**
+ * Ini atau Itu?™ — Proprietary Software
+ * Copyright (c) 2026 T. Hanif A. All Rights Reserved.
+ * Official Website: https://hnffporto1.github.io
+ */
+
+/**
  * Pure ESM validator untuk hasil ekstraksi AI + sumber Tavily.
  * Zero DOM dependencies agar dapat diuji langsung di Node.js maupun browser.
  */

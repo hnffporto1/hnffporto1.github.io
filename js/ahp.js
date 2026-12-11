@@ -1,4 +1,10 @@
 /**
+ * Ini atau Itu?™ — Proprietary Software
+ * Copyright (c) 2026 T. Hanif A. All Rights Reserved.
+ * Official Website: https://hnffporto1.github.io
+ */
+
+/**
  * Mesin AHP (Analytic Hierarchy Process) murni — tanpa dependensi DOM.
  * Menggunakan metode standar Excel (normalisasi kolom -> rata-rata baris)
  * dan tabel Random Index (RI) baku Saaty.

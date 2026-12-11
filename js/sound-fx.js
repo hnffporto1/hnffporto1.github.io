@@ -1,4 +1,10 @@
 /**
+ * Ini atau Itu?™ — Proprietary Software
+ * Copyright (c) 2026 T. Hanif A. All Rights Reserved.
+ * Official Website: https://hnffporto1.github.io
+ */
+
+/**
  * Optional Tactile Micro-Sound Engine (Pure Web Audio API Synthesis)
  * - Zero top-level access to window/document/AudioContext (Node.js ESM import safe)
  * - 1 lazy singleton AudioContext

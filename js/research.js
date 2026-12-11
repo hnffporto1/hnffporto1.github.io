@@ -1,4 +1,10 @@
 /**
+ * Ini atau Itu?™ — Proprietary Software
+ * Copyright (c) 2026 T. Hanif A. All Rights Reserved.
+ * Official Website: https://hnffporto1.github.io
+ */
+
+/**
  * Worker Client untuk Fase 4: Pipeline Riset AI (Tavily -> Gemini -> Fallback Groq)
  * dengan Cache Lokal Anti-Poisoning & dukungan AbortSignal.
  * Zero API Key di frontend — seluruh request melewati WORKER_BASE_URL.

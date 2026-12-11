@@ -1,3 +1,8 @@
+/**
+ * Ini atau Itu?™ — Proprietary UI Stylesheet
+ * Copyright (c) 2026 T. Hanif A. All Rights Reserved.
+ * Official Website: https://hnffporto1.github.io
+ */
 @property --q-stop-1 {
   syntax: "<color>";
   inherits: true;
@@ -3501,6 +3506,89 @@ html[data-mode="teliti"] .why-box {
   display: flex;
   flex-direction: column;
   gap: 4px;
+}
+
+.footer-legal {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--border-subtle);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.77rem;
+  color: var(--ink-muted);
+}
+
+.footer-legal strong {
+  color: var(--ink);
+}
+
+.footer-legal-link {
+  color: var(--accent-primary);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.footer-legal-link:hover {
+  text-decoration: underline;
+}
+
+/* Unauthorized Mirror / Framing Notice Overlay (Production Guard Only) */
+.domain-guard-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(24, 19, 31, 0.92);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+
+.domain-guard-card {
+  width: min(100%, 480px);
+  background: #ffffff;
+  color: #18131f;
+  border-radius: 20px;
+  padding: 26px 24px;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.35);
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.domain-guard-card h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.24rem;
+  font-weight: 800;
+}
+
+.domain-guard-card p {
+  margin: 0;
+  font-size: 0.88rem;
+  color: #524b5c;
+  line-height: 1.55;
+}
+
+.domain-guard-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 10px 18px;
+  border-radius: 12px;
+  background: linear-gradient(120deg, #7c3aed 0%, #db2777 48%, #ea580c 100%);
+  color: #ffffff;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 0.9rem;
+  text-decoration: none;
 }
 
 .back-to-top {
