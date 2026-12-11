@@ -1879,6 +1879,11 @@ html[data-mode="teliti"] .btn-accent {
   animation: panelFadeIn 240ms ease both;
 }
 
+#panel-step-2.is-visible,
+#panel-step-3.is-visible {
+  min-height: calc(100dvh - 140px);
+}
+
 .panel-head {
   display: flex;
   flex-wrap: wrap;

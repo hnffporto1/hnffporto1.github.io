@@ -128,6 +128,7 @@ const els = {
   precisionCasesGrid: document.getElementById("precision-cases-grid"),
   precisionCaseMeta: document.getElementById("precision-case-meta"),
   btnApplyPrecisionCase: document.getElementById("btn-apply-precision-case"),
+  stepper: document.querySelector(".stepper"),
   stepNavItems: Array.from(document.querySelectorAll("[data-step-nav]")),
   globalAlert: document.getElementById("global-alert-banner"),
   panel1: document.getElementById("panel-step-1"),
@@ -433,6 +434,24 @@ function scheduleParallaxUpdate() {
   parallaxRafId = requestAnimationFrame(updateAuroraParallax);
 }
 
+function snapScrollMotionToCurrent() {
+  if (parallaxRafId !== null) {
+    cancelAnimationFrame(parallaxRafId);
+    parallaxRafId = null;
+  }
+  updateAuroraParallax();
+  updateScrollSpyAndBackToTop();
+}
+
+function scrollToStepperPinpoint(behavior = "instant") {
+  const stepperEl = els.stepper;
+  if (!stepperEl) return;
+  const headerH = els.siteHeader ? els.siteHeader.getBoundingClientRect().height : 64;
+  const stepperTop = stepperEl.getBoundingClientRect().top + window.scrollY;
+  const targetY = Math.max(0, Math.round(stepperTop - headerH - 14));
+  window.scrollTo({ top: targetY, behavior });
+}
+
 function openModalEl(modalEl) {
   if (!modalEl) return;
   modalEl.removeAttribute("inert");
@@ -694,7 +713,7 @@ function updateStepperVisual(stepNum) {
   });
 }
 
-function setActivePanel(stepNum, { scrollTop = true, stagger = false } = {}) {
+function setActivePanel(stepNum, { scrollMode = "stepper", stagger = false } = {}) {
   cancelScoreCountUp();
   const ws = getActiveWorkspace();
   ws.step = stepNum;
@@ -707,7 +726,7 @@ function setActivePanel(stepNum, { scrollTop = true, stagger = false } = {}) {
   updateStepperVisual(stepNum);
 
   if (stepNum === 1) {
-    renderAlternatives(new Set(), { immediateReveal: !stagger });
+    renderAlternatives(new Set(), { immediateReveal: true });
     if (stagger) triggerStaggerIn(els.altContainer, ".duel-card");
   } else if (stepNum === 2) {
     renderStep2();
@@ -728,9 +747,18 @@ function setActivePanel(stepNum, { scrollTop = true, stagger = false } = {}) {
 
   syncAllQuickChips();
   syncAllSliderVisuals();
+
+  if (scrollMode === "stepper") {
+    scrollToStepperPinpoint("instant");
+    snapScrollMotionToCurrent();
+  } else if (scrollMode === "top") {
+    window.scrollTo({ top: 0, behavior: "instant" });
+    snapScrollMotionToCurrent();
+  } else {
+    scheduleParallaxUpdate();
+  }
+
   refreshScrollReveal();
-  scheduleParallaxUpdate();
-  if (scrollTop) window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
 function setMode(nextMode) {
@@ -772,11 +800,13 @@ function setMode(nextMode) {
   renderPrecisionCases();
   renderAlternatives();
   renderStep2();
-  setActivePanel(ws.step, { scrollTop: false, stagger: true });
   syncHeaderHeight();
+  setActivePanel(ws.step, {
+    scrollMode: ws.step >= 2 ? "stepper" : "top",
+    stagger: true,
+  });
   syncAllQuickChips();
   syncAllSliderVisuals();
-  refreshScrollReveal();
   showToast(
     isSantai
       ? "Mode Santai aktif (workspace terpisah)"
@@ -791,7 +821,7 @@ function goToStep(targetStep) {
     activeRunId++;
     playTap();
     renderGlobalAlert([], [], null);
-    setActivePanel(1, { stagger: true });
+    setActivePanel(1, { scrollMode: "stepper", stagger: true });
     return;
   }
 
@@ -800,7 +830,7 @@ function goToStep(targetStep) {
     playTap();
     const ahp = computeWorkspaceAHP(ws);
     renderGlobalAlert([], [], ahp);
-    setActivePanel(2, { stagger: true });
+    setActivePanel(2, { scrollMode: "stepper", stagger: true });
     return;
   }
 
@@ -822,7 +852,7 @@ function goToStep(targetStep) {
   if (targetStep === 2) {
     activeRunId++;
     playStep();
-    setActivePanel(2, { stagger: true });
+    setActivePanel(2, { scrollMode: "stepper", stagger: true });
     return;
   }
 
@@ -842,7 +872,7 @@ function resetActiveWorkspace() {
   renderPrecisionCases();
   renderAlternatives();
   renderStep2();
-  setActivePanel(1, { stagger: true });
+  setActivePanel(1, { scrollMode: "top", stagger: true });
   showToast(
     mode === "santai"
       ? "Workspace Mode Santai direset ke awal (kosong)"
@@ -1422,7 +1452,8 @@ function startChoreographedCalculation() {
     panel.classList.toggle("is-visible", active);
   });
   updateStepperVisual(3);
-  window.scrollTo({ top: 0, behavior: "smooth" });
+  scrollToStepperPinpoint("instant");
+  snapScrollMotionToCurrent();
 
   els.resultsWrapper.classList.add("hidden");
   els.processExpanded.classList.remove("hidden");
@@ -1459,9 +1490,9 @@ function startChoreographedCalculation() {
     playReveal();
     syncHeaderHeight();
     syncAllSliderVisuals();
+    scrollToStepperPinpoint("instant");
+    snapScrollMotionToCurrent();
     refreshScrollReveal();
-    updateScrollSpyAndBackToTop();
-    scheduleParallaxUpdate();
   }, 840);
 }
 
@@ -2025,7 +2056,7 @@ function applyPendingExampleToForm() {
 
   playStep();
   showToast("Contoh berhasil dimasukkan ke form! Kamu masih bisa ubah angkanya.");
-  els.altContainer.scrollIntoView({ behavior: "smooth", block: "start" });
+  scrollToStepperPinpoint("smooth");
 }
 
 function syncPrecisionCaseBar() {
@@ -2117,7 +2148,7 @@ function applyPendingPrecisionCaseToForm() {
   renderGlobalAlert([], [], null);
   renderAlternatives(new Set(), { immediateReveal: true });
   renderStep2();
-  setActivePanel(1, { scrollTop: false, stagger: false });
+  setActivePanel(1, { scrollMode: "none", stagger: false });
   syncAllQuickChips();
   syncAllSliderVisuals();
 
@@ -2137,7 +2168,7 @@ function applyPendingPrecisionCaseToForm() {
   showToast(
     "Studi kasus & matriks AHP (CR < 0,10) dimuat ke Step 1. Cek angka & Kartu Bukti dulu, lalu lanjut ke Prioritas!"
   );
-  els.altContainer.scrollIntoView({ behavior: "smooth", block: "start" });
+  scrollToStepperPinpoint("smooth");
 }
 
 /* ============================================================
