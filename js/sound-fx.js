@@ -9,23 +9,11 @@ const STORAGE_KEY = "iniAtauItu_sfx";
 let audioCtx = null;
 
 export function isSoundEnabled() {
-  try {
-    if (typeof localStorage === "undefined") return true;
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw === null) return true;
-    return raw !== "0" && raw !== "false";
-  } catch {
-    return true;
-  }
+  return true;
 }
 
-export function setSoundEnabled(enabled) {
-  try {
-    if (typeof localStorage === "undefined") return;
-    localStorage.setItem(STORAGE_KEY, enabled ? "1" : "0");
-  } catch {
-    // Abaikan di mode private/sandbox yang memblokir localStorage
-  }
+export function setSoundEnabled() {
+  // Efek suara UI kini selalu aktif secara halus tanpa tombol mute di header
 }
 
 function getAudioContext() {

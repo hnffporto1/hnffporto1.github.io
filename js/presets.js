@@ -1,7 +1,10 @@
+import { MANUAL_VALIDATION_DATASET } from "./criteria.js";
+
 /**
  * Modul pure data tanpa dependensi DOM.
  * Menyimpan 4 matriks preset Gaya Main AHP (terverifikasi CR < 0.02),
- * helper konversi segitiga atas, dan 3 contoh cepat skenario UMKM.
+ * helper konversi segitiga atas, 9 contoh cepat Mode Santai (3 batch),
+ * dan 3 studi kasus teknis kurasi Mode Presisi (PRECISION_CASE_STUDIES).
  */
 
 export const PAIR_KEYS_6X6 = Object.freeze([
@@ -389,3 +392,181 @@ export function getRandomScenario(excludeId = null) {
   const idx = Math.floor(Math.random() * pool.length);
   return pool[idx];
 }
+
+export const PRECISION_CASE_STUDIES = Object.freeze([
+  {
+    id: "validasi-excel",
+    title: "Kasus Uji Validasi Excel (Baku)",
+    badge: "AUDIT EXCEL",
+    metaSummary: "3 Alternatif · CR = 0,0234 · Data acuan silang-cek rumus Excel",
+    isValidationSample: true,
+    alternatives: MANUAL_VALIDATION_DATASET.alternatives,
+    pairwiseUpper: MANUAL_VALIDATION_DATASET.pairwiseUpper,
+  },
+  {
+    id: "ekspansi-fnb",
+    title: "Ekspansi F&B & Cloud Kitchen",
+    badge: "CAPEX MENENGAH",
+    metaSummary: "3 Alternatif · CapEx Rp 95–185 Jt · AHP Fokus Modal & Margin (CR = 0,0182)",
+    isValidationSample: false,
+    alternatives: [
+      {
+        name: "Cloud Kitchen Multi-Brand",
+        values: {
+          C1: "95.000.000",
+          C2: "52,5",
+          C3: "8,2",
+          C4: "7,5",
+          C5: "48",
+          C6: "5,5",
+        },
+        evidence: {
+          C1: "Sewa dapur produksi 1 tahun + peralatan kitchen komersial + integrasi 3 brand delivery",
+          C2: "COGS bahan & kemasan 47,5% sehingga margin kotor rata-rata 52,5%",
+          C3: "Permintaan pesan-antar makan siang & malam stabil di area urban",
+          C4: "Persaingan aplikasi pesan-antar tinggi dan butuh promo berkala",
+          C5: "Operasional dapur 6 hari × 8 jam/hari dengan sistem shift ringkas",
+          C6: "Hambatan menengah: standar SOP dapur, izin PIRT/Halal, dan optimasi aplikasi",
+        },
+      },
+      {
+        name: "Coffee Roastery & Suplai B2B",
+        values: {
+          C1: "185.000.000",
+          C2: "58",
+          C3: "7,8",
+          C4: "5",
+          C5: "42",
+          C6: "7,5",
+        },
+        evidence: {
+          C1: "Mesin roasting kapasitas 5 kg + stok green bean awal + sertifikasi PIRT/Halal",
+          C2: "Margin grosir B2B tebal 58% dengan retensi kafe/kantor yang tinggi",
+          C3: "Permintaan biji kopi sangrai konsisten dari kedai kopi lokal & kantor",
+          C4: "Persaingan B2B relatif lebih tenang dibanding ritel minuman langsung",
+          C5: "Jadwal roasting batch & pengiriman terukur 5–6 hari kerja",
+          C6: "Hambatan tinggi pada modal mesin, kalibrasi profil roast, & QC konsisten",
+        },
+      },
+      {
+        name: "Kemitraan Minuman Teh Premium",
+        values: {
+          C1: "130.000.000",
+          C2: "41",
+          C3: "8,5",
+          C4: "8,5",
+          C5: "36",
+          C6: "4",
+        },
+        evidence: {
+          C1: "Paket lisensi kemitraan + booth standar + bahan baku & pelatihan awal",
+          C2: "Royalti & pasokan bahan pusat menekan margin kotor ke kisaran 41%",
+          C3: "Permintaan minuman teh kekinian tinggi di titik ramai & pusat belanja",
+          C4: "Kompetisi outlet minuman sejenis sangat padat di area komersial",
+          C5: "SOP baku & bantuan manajemen pusat menjaga jam kerja founder lebih ringan",
+          C6: "Hambatan masuk rendah karena sistem operasional & merek sudah siap pakai",
+        },
+      },
+    ],
+    pairwiseUpper: {
+      "0-1": 1 / 2,
+      "0-2": 2,
+      "0-3": 2,
+      "0-4": 3,
+      "0-5": 3,
+      "1-2": 2,
+      "1-3": 3,
+      "1-4": 4,
+      "1-5": 3,
+      "2-3": 2,
+      "2-4": 2,
+      "2-5": 2,
+      "3-4": 2,
+      "3-5": 1,
+      "4-5": 1 / 2,
+    },
+  },
+  {
+    id: "b2b-saas-vs-agency",
+    title: "Jasa B2B vs Micro-SaaS UMKM",
+    badge: "TRADE-OFF KETAT",
+    metaSummary: "3 Alternatif · CapEx Rp 22–110 Jt · AHP Fokus Margin & Permintaan (CR = 0,0067)",
+    isValidationSample: false,
+    alternatives: [
+      {
+        name: "Micro-SaaS Kasir & Stok UMKM",
+        values: {
+          C1: "65.000.000",
+          C2: "78",
+          C3: "8,4",
+          C4: "6,5",
+          C5: "32",
+          C6: "7,8",
+        },
+        evidence: {
+          C1: "Pengembangan MVP aplikasi + infrastruktur cloud + materi onboarding awal",
+          C2: "Margin perangkat lunak berulang tinggi 78% dan mudah diskalakan",
+          C3: "Banyak UMKM ritel & F&B butuh pencatatan stok serta kasir sederhana",
+          C4: "Persaingan aplikasi POS menengah-ketat, butuh diferensiasi niche",
+          C5: "Setelah rilis, fokus pada pemeliharaan sistem & dukungan pelanggan",
+          C6: "Hambatan teknis pengembangan produk, keamanan data, & retensi (churn) tinggi",
+        },
+      },
+      {
+        name: "Agensi Performance Ads B2B",
+        values: {
+          C1: "22.000.000",
+          C2: "62,5",
+          C3: "8",
+          C4: "8",
+          C5: "44",
+          C6: "4,5",
+        },
+        evidence: {
+          C1: "CapEx ringan untuk perangkat kerja, software analitik iklan, & legalitas awal",
+          C2: "Margin jasa retainer & komisi sehat 62,5% dengan arus kas cepat",
+          C3: "Permintaan akuisisi pelanggan digital dari brand lokal tetap tinggi",
+          C4: "Persaingan agensi digital & freelancer iklan sangat ketat",
+          C5: "Padat jam founder untuk optimasi kampanye & pelaporan rutin klien",
+          C6: "Hambatan masuk menengah-rendah selama memiliki portofolio ROAS terukur",
+        },
+      },
+      {
+        name: "Studio Foto & Video Produk B2B",
+        values: {
+          C1: "110.000.000",
+          C2: "54",
+          C3: "7,2",
+          C4: "6",
+          C5: "40",
+          C6: "5,8",
+        },
+        evidence: {
+          C1: "Kamera cinema, pencahayaan studio komersial, lensa, & sewa ruang studio",
+          C2: "Margin bersih 54% setelah sewa ruang, kru lepas, dan properti set",
+          C3: "Permintaan stabil dari brand e-commerce & katalog produk berkala",
+          C4: "Kompetisi studio kreatif lokal berada di tingkat menengah",
+          C5: "Kapasitas produksi terikat jadwal syuting fisik & proses penyuntingan",
+          C6: "Hambatan menengah pada investasi peralatan dan konsistensi arahan visual",
+        },
+      },
+    ],
+    pairwiseUpper: {
+      "0-1": 1 / 3,
+      "0-2": 1 / 2,
+      "0-3": 2,
+      "0-4": 1,
+      "0-5": 2,
+      "1-2": 2,
+      "1-3": 4,
+      "1-4": 3,
+      "1-5": 4,
+      "2-3": 3,
+      "2-4": 2,
+      "2-5": 3,
+      "3-4": 1 / 2,
+      "3-5": 1,
+      "4-5": 2,
+    },
+  },
+]);

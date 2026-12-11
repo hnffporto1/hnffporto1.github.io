@@ -279,7 +279,7 @@ export async function renderShareCardCanvas(shareData = {}) {
   );
 
   // Mode Pill Kanan Atas
-  const modePillText = isTeliti ? "AUDIT AHP-TOPSIS · TELITI" : "HASIL ADU IDE · SANTAI";
+  const modePillText = isTeliti ? "AUDIT AHP-TOPSIS · PRESISI" : "HASIL ADU IDE · SANTAI";
   ctx.font = '700 17px "JetBrains Mono", monospace';
   const pillW = Math.ceil(ctx.measureText(modePillText).width + 36);
   const pillX = W - PAD - pillW;

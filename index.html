@@ -6,7 +6,7 @@
   <title>Ini atau itu? — Pembanding Ide Usaha (AHP &amp; TOPSIS)</title>
   <meta
     name="description"
-    content="Bingung pilih ide usaha? Bandingkan secara jujur dan transparan dengan mesin AHP & TOPSIS dalam Mode Santai atau Mode Teliti."
+    content="Bingung pilih ide usaha? Bandingkan secara jujur dan transparan dengan mesin AHP & TOPSIS dalam Mode Santai atau Mode Presisi."
   />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -90,50 +90,28 @@
         </span>
       </a>
 
-      <div class="header-actions">
+      <div class="mode-switcher" role="tablist" aria-label="Pilih mode aplikasi: Santai atau Presisi">
+        <span class="mode-thumb" aria-hidden="true"></span>
         <button
           type="button"
-          id="btn-toggle-sfx"
-          class="btn-sound-toggle"
-          aria-pressed="true"
-          aria-label="Aktifkan atau matikan efek suara UI"
-          title="Efek suara UI"
+          id="btn-mode-santai"
+          class="mode-tab is-active"
+          role="tab"
+          aria-selected="true"
+          data-mode-target="santai"
         >
-          <svg class="sfx-icon sfx-icon-on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
-            <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
-            <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
-          </svg>
-          <svg class="sfx-icon sfx-icon-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
-            <line x1="23" y1="9" x2="17" y2="15"></line>
-            <line x1="17" y1="9" x2="23" y2="15"></line>
-          </svg>
+          Santai
         </button>
-
-        <div class="mode-switcher" role="tablist" aria-label="Pilih mode aplikasi">
-          <span class="mode-thumb" aria-hidden="true"></span>
-          <button
-            type="button"
-            id="btn-mode-santai"
-            class="mode-tab is-active"
-            role="tab"
-            aria-selected="true"
-            data-mode-target="santai"
-          >
-            Santai
-          </button>
-          <button
-            type="button"
-            id="btn-mode-teliti"
-            class="mode-tab"
-            role="tab"
-            aria-selected="false"
-            data-mode-target="teliti"
-          >
-            Teliti
-          </button>
-        </div>
+        <button
+          type="button"
+          id="btn-mode-teliti"
+          class="mode-tab"
+          role="tab"
+          aria-selected="false"
+          data-mode-target="teliti"
+        >
+          Presisi
+        </button>
       </div>
     </div>
     <div class="scroll-progress-bar" aria-hidden="true"></div>
@@ -180,12 +158,12 @@
       </div>
     </section>
 
-    <!-- MODE TELITI EXECUTIVE BRIEFING CARD -->
+    <!-- MODE PRESISI EXECUTIVE BRIEFING CARD -->
     <section id="hero-teliti" class="teliti-banner reveal-item hidden">
       <div class="teliti-brief-head">
         <div>
-          <div class="hero-eyebrow">Mode Teliti • Full Akademik &amp; Audit Excel</div>
-          <h2>Panduan Kerja Mode Teliti</h2>
+          <div class="hero-eyebrow">Mode Presisi • Full Akademik &amp; Audit Excel</div>
+          <h2>Panduan Kerja Mode Presisi</h2>
         </div>
         <div class="teliti-spec-pills">
           <span class="spec-pill">6 Kriteria</span>
@@ -218,11 +196,28 @@
         </div>
       </div>
 
-      <div class="teliti-brief-footer">
-        <span class="muted-meta">Ingin langsung mencocokkan hitungan manual Excel?</span>
-        <button type="button" id="btn-load-sample" class="btn btn-teliti-sample">
-          Muat Kasus Uji Validasi Manual
-        </button>
+      <div class="precision-cases-section" id="precision-cases-section">
+        <div class="precision-cases-head">
+          <div class="hero-eyebrow" style="margin-bottom:2px">STUDI KASUS SIAP AUDIT (OPSIONAL)</div>
+          <p class="precision-cases-sub">
+            Pilih studi kasus untuk mengisi data Step 1, Kartu Bukti, dan matriks AHP Step 2 — Anda
+            tetap mengontrol penuh setiap tahap.
+          </p>
+        </div>
+        <div id="precision-cases-grid" class="precision-cases-grid"></div>
+        <div class="precision-apply-bar">
+          <span id="precision-case-meta" class="precision-case-meta">
+            Pilih salah satu studi kasus di atas dulu untuk melihat spesifikasinya.
+          </span>
+          <button
+            type="button"
+            id="btn-apply-precision-case"
+            class="btn-apply-precision"
+            disabled
+          >
+            Muat Studi Kasus ke Form ↓
+          </button>
+        </div>
       </div>
     </section>
 

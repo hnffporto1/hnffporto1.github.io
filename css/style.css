@@ -165,7 +165,8 @@ button,
 .proc-log-toggle,
 .subnav-link,
 .modal-close-btn,
-.btn-sound-toggle,
+.precision-case-card,
+.btn-apply-precision,
 .back-to-top {
   user-select: none;
   -webkit-user-select: none;
@@ -186,7 +187,8 @@ a:focus-visible,
 .preset-card:focus-visible,
 .btn-ai-research:focus-visible,
 .btn-randomize:focus-visible,
-.btn-sound-toggle:focus-visible,
+.precision-case-card:focus-visible,
+.btn-apply-precision:focus-visible,
 .subnav-link:focus-visible,
 summary:focus-visible {
   outline: 2px solid var(--focus-ring);
@@ -685,104 +687,34 @@ html[data-mode="teliti"] .brand-tag-santai {
 
 @media (max-width: 420px) {
   .site-header .container {
-    padding-inline: 12px;
+    padding-inline: 14px;
   }
   .header-row {
-    gap: 6px;
+    gap: 8px;
   }
   .brand-logo {
-    gap: 5px;
+    gap: 6px;
     padding: 4px 2px 4px 4px;
   }
   .brand-logo-svg {
-    width: 34px;
-    height: 30px;
+    width: 36px;
+    height: 31px;
   }
   .brand-wordmark {
-    font-size: 0.96rem;
+    font-size: 1rem;
   }
   .brand-loop-word {
     padding: 1px 5px;
   }
   .brand-tagline {
-    font-size: 0.52rem;
-    line-height: 1.18;
+    font-size: 0.54rem;
+    line-height: 1.2;
     white-space: normal;
   }
-}
-
-.header-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-shrink: 0;
-}
-
-.btn-sound-toggle {
-  appearance: none;
-  width: 34px;
-  height: 34px;
-  border-radius: 999px;
-  border: 1px solid var(--input-border);
-  background: rgba(255, 255, 255, 0.78);
-  color: var(--ink);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0;
-  cursor: pointer;
-  flex-shrink: 0;
-  transition:
-    transform 220ms var(--ease-spring-soft),
-    background-color var(--theme-ease),
-    border-color var(--theme-ease),
-    color var(--theme-ease),
-    box-shadow 220ms var(--ease-out-expo);
-}
-
-.btn-sound-toggle:hover {
-  transform: translateY(-1px);
-  border-color: var(--focus-ring);
-  color: var(--focus-ring);
-  box-shadow: 0 6px 14px -6px rgba(124, 58, 237, 0.28);
-}
-
-.btn-sound-toggle:active {
-  transform: scale(0.94);
-}
-
-.btn-sound-toggle[aria-pressed="false"] {
-  color: var(--ink-muted);
-  background: rgba(255, 255, 255, 0.56);
-}
-
-.btn-sound-toggle .sfx-icon {
-  width: 16px;
-  height: 16px;
-  display: block;
-}
-
-.btn-sound-toggle[aria-pressed="true"] .sfx-icon-off,
-.btn-sound-toggle[aria-pressed="false"] .sfx-icon-on {
-  display: none;
-}
-
-@media (max-width: 420px) {
-  .header-actions {
-    gap: 5px;
-  }
-  .btn-sound-toggle {
-    width: 30px;
-    height: 30px;
-  }
-  .btn-sound-toggle .sfx-icon {
-    width: 14px;
-    height: 14px;
-  }
   .mode-tab {
-    padding: 5px 10px;
-    font-size: 0.76rem;
-    min-height: 30px;
+    padding: 5px 11px;
+    font-size: 0.78rem;
+    min-height: 32px;
   }
 }
 
@@ -968,7 +900,6 @@ html[data-mode="teliti"] .mode-tab.is-active {
   .btn-primary,
   .btn-coral,
   .btn-accent,
-  .btn-sound-toggle,
   .brand-logo-svg,
   .brand-hand-loop,
   .wm-q {
@@ -1290,6 +1221,160 @@ html[data-mode="teliti"] .pair-card {
 @supports not (backdrop-filter: blur(1px)) {
   .teliti-banner {
     background: rgba(255, 255, 255, 0.96);
+  }
+}
+
+/* Studi Kasus Siap Audit Mode Presisi (2-Step Apply, Anti-Skip) */
+.precision-cases-section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-top: 14px;
+  border-top: 1px solid rgba(148, 163, 184, 0.32);
+}
+
+.precision-cases-sub {
+  margin: 0;
+  font-size: 0.83rem;
+  color: var(--ink-muted);
+}
+
+.precision-cases-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 10px;
+}
+
+@media (min-width: 720px) {
+  .precision-cases-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.precision-case-card {
+  appearance: none;
+  text-align: left;
+  width: 100%;
+  background: rgba(255, 255, 255, 0.94);
+  border: 1.5px solid rgba(148, 163, 184, 0.38);
+  border-radius: 12px;
+  padding: 12px 13px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  cursor: pointer;
+  color: var(--ink);
+  transition:
+    transform 200ms var(--ease-out-expo),
+    border-color 180ms ease,
+    background-color 180ms ease,
+    box-shadow 180ms ease;
+}
+
+.precision-case-card:hover {
+  transform: translateY(-2px);
+  border-color: #2563eb;
+  background: #f8fafc;
+  box-shadow: 0 8px 18px -10px rgba(30, 58, 138, 0.24);
+}
+
+.precision-case-card.is-selected {
+  border-color: #1d4ed8;
+  background: #eff6ff;
+  color: #1e3a8a;
+  box-shadow: 0 0 0 1.5px rgba(29, 78, 216, 0.24), 0 8px 20px -10px rgba(29, 78, 216, 0.28);
+}
+
+.precision-case-badge {
+  align-self: flex-start;
+  font-family: var(--font-mono);
+  font-size: 0.67rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(29, 78, 216, 0.1);
+  color: #1e3a8a;
+}
+
+.precision-case-card.is-selected .precision-case-badge {
+  background: #1d4ed8;
+  color: #ffffff;
+}
+
+.precision-case-title {
+  font-family: var(--font-display);
+  font-size: 0.88rem;
+  font-weight: 700;
+  line-height: 1.3;
+  color: inherit;
+}
+
+.precision-case-card.is-selected .precision-case-title {
+  font-weight: 800;
+  color: #1e3a8a;
+}
+
+.precision-apply-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 10px;
+  border-top: 1px dashed rgba(148, 163, 184, 0.36);
+}
+
+.precision-case-meta {
+  font-size: 0.81rem;
+  color: var(--ink-muted);
+  flex: 1 1 220px;
+}
+
+.precision-case-meta strong {
+  color: #1e3a8a;
+}
+
+#btn-apply-precision-case.btn-apply-precision {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 8px 16px;
+  border-radius: 12px;
+  border: 1px solid transparent;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 0.84rem;
+  color: #ffffff;
+  background: linear-gradient(135deg, #1e3a8a 0%, #2563eb 54%, #0369a1 100%);
+  box-shadow: 0 10px 22px -8px rgba(37, 99, 235, 0.36);
+  cursor: pointer;
+  transition: transform 200ms var(--ease-spring-soft), box-shadow 200ms ease, opacity 200ms ease;
+}
+
+#btn-apply-precision-case.btn-apply-precision:hover:not(:disabled) {
+  transform: translateY(-2px);
+  box-shadow: 0 14px 26px -8px rgba(37, 99, 235, 0.46);
+}
+
+#btn-apply-precision-case.btn-apply-precision:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+#btn-apply-precision-case.btn-apply-precision:disabled {
+  background: rgba(148, 163, 184, 0.34);
+  color: rgba(71, 85, 105, 0.78);
+  border-color: transparent;
+  box-shadow: none;
+  cursor: not-allowed;
+}
+
+@media (max-width: 520px) {
+  #btn-apply-precision-case.btn-apply-precision {
+    width: 100%;
   }
 }
 

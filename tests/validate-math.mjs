@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { CRITERIA, MANUAL_VALIDATION_DATASET, validateCriterionValue } from "../js/criteria.js";
-import { parseIndonesianNumber } from "../js/parser.js";
+import { parseIndonesianNumber, formatIndonesianNumber } from "../js/parser.js";
 import {
   RI_TABLE,
   buildPairwiseMatrix,
@@ -9,7 +9,12 @@ import {
   sliderToSaaty,
 } from "../js/ahp.js";
 import { calculateTOPSIS } from "../js/topsis.js";
-import { PRIORITY_PRESETS, QUICK_EXAMPLES, getRandomScenario } from "../js/presets.js";
+import {
+  PRIORITY_PRESETS,
+  QUICK_EXAMPLES,
+  PRECISION_CASE_STUDIES,
+  getRandomScenario,
+} from "../js/presets.js";
 
 function approxEqual(actual, expected, tol = 1e-4, label = "") {
   assert.ok(
@@ -360,6 +365,58 @@ assert.equal(tieTopsis.scores[0], 0.5, "Test C: Ide Identik 1 harus skor 0.5");
 assert.equal(tieTopsis.scores[1], 0.5, "Test C: Ide Identik 2 harus skor 0.5");
 assert.ok(tieTopsis.scores.every(Number.isFinite), "Test C: Tidak boleh NaN/Infinity");
 console.log("  ✓ Test C (Dua Ide Identik): C1 = 0.5000, C2 = 0.5000 (anti-NaN, SERI)");
+
+// -----------------------------------------------------------------
+// TEST 7: Validasi 3 Studi Kasus Teknis Mode Presisi (PRECISION_CASE_STUDIES)
+// -----------------------------------------------------------------
+console.log("\n[TEST 7] Validasi 3 Studi Kasus Teknis Mode Presisi (PRECISION_CASE_STUDIES)");
+assert.equal(PRECISION_CASE_STUDIES.length, 3, "Harus ada tepat 3 studi kasus kurasi Mode Presisi");
+
+const caseStudySummary = [];
+for (const cs of PRECISION_CASE_STUDIES) {
+  const mat = buildPairwiseMatrix(6, cs.pairwiseUpper);
+  const ahpCs = calculateAHP(mat);
+  assert.equal(ahpCs.ri, 1.24, `Studi kasus ${cs.id} RI harus 1.24`);
+  assert.ok(ahpCs.cr < 0.1, `Studi kasus ${cs.id} harus konsisten (CR < 0.1), got ${ahpCs.cr}`);
+  assert.equal(ahpCs.isConsistent, true, `Studi kasus ${cs.id} isConsistent harus true`);
+
+  const parsedCsAlts = cs.alternatives.map((alt) => ({
+    name: alt.name,
+    values: CRITERIA.map((c) => {
+      const p = parseIndonesianNumber(alt.values[c.id]);
+      assert.equal(p.ok, true, `${cs.id} ${alt.name} ${c.id} gagal parse: ${p.error}`);
+      const r = validateCriterionValue(c, p.value);
+      assert.equal(r.ok, true, `${cs.id} ${alt.name} ${c.id} di luar rentang: ${r.reason}`);
+      return p.value;
+    }),
+  }));
+
+  const topsisCs = calculateTOPSIS({
+    alternatives: parsedCsAlts,
+    criteria: CRITERIA,
+    weights: ahpCs.weights,
+  });
+  assert.ok(
+    topsisCs.scores.every((s) => Number.isFinite(s) && s >= 0 && s <= 1),
+    `Studi kasus ${cs.id} TOPSIS harus finite dalam [0, 1]`
+  );
+
+  caseStudySummary.push({
+    ID: cs.id,
+    CR: fmt(ahpCs.cr),
+    Juara: topsisCs.ranking[0].name,
+    "Skor (%)": `${fmt(topsisCs.ranking[0].score * 100, 1)}%`,
+  });
+}
+
+// Round-trip formatting angka desimal & ribuan Indonesia
+assert.equal(formatIndonesianNumber(52.5, 2, 0), "52,5", "52.5 harus diformat 52,5");
+assert.equal(parseIndonesianNumber("52,5").value, 52.5, "52,5 harus ter-parse menjadi 52.5");
+assert.equal(formatIndonesianNumber(95000000, 0, 0), "95.000.000", "95000000 harus diformat 95.000.000");
+assert.equal(parseIndonesianNumber("95.000.000").value, 95000000, "95.000.000 harus ter-parse menjadi 95000000");
+
+console.table(caseStudySummary);
+console.log("  ✓ Seluruh 3 studi kasus Mode Presisi valid (CR < 0,10, TOPSIS non-NaN, round-trip desimal ID PASS)");
 
 console.log("\n=================================================================");
 console.log("SEMUA PENGUJIAN VALIDASI MATEMATIS LULUS (PASS 100%)");

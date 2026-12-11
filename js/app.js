@@ -12,11 +12,16 @@ import {
   saatyToSlider,
 } from "./ahp.js";
 import { calculateTOPSIS, normalizeWeights } from "./topsis.js";
-import { PRIORITY_PRESETS, SANTAI_CHIPS, QUICK_EXAMPLES, getRandomScenario } from "./presets.js";
+import {
+  PRIORITY_PRESETS,
+  SANTAI_CHIPS,
+  QUICK_EXAMPLES,
+  PRECISION_CASE_STUDIES,
+} from "./presets.js";
 import { researchBusinessIdea, isPlaceholderIdeaName } from "./research.js";
 import { sanitizeUrl } from "./research-validator.js";
 import { renderShareCardCanvas } from "./share-card.js";
-import { isSoundEnabled, setSoundEnabled, playTap, playStep, playReveal } from "./sound-fx.js";
+import { playTap, playStep, playReveal } from "./sound-fx.js";
 
 const MIN_ALTERNATIVES = 2;
 const MAX_ALTERNATIVES = 5;
@@ -82,6 +87,7 @@ function createEmptyWorkspace(mode) {
     activeScenarioId: null,
     currentBatchIndex: 0,
     pendingExampleId: null,
+    pendingPrecisionCaseId: null,
   };
 }
 
@@ -102,7 +108,6 @@ function getActiveWorkspace() {
 
 const els = {
   siteHeader: document.getElementById("site-header"),
-  btnToggleSfx: document.getElementById("btn-toggle-sfx"),
   btnModeSantai: document.getElementById("btn-mode-santai"),
   btnModeTeliti: document.getElementById("btn-mode-teliti"),
   heroSantai: document.getElementById("hero-santai"),
@@ -113,7 +118,9 @@ const els = {
   exampleBatchIndicator: document.getElementById("example-batch-indicator"),
   exampleApplyStatus: document.getElementById("example-apply-status"),
   btnApplyExample: document.getElementById("btn-apply-example"),
-  btnLoadSample: document.getElementById("btn-load-sample"),
+  precisionCasesGrid: document.getElementById("precision-cases-grid"),
+  precisionCaseMeta: document.getElementById("precision-case-meta"),
+  btnApplyPrecisionCase: document.getElementById("btn-apply-precision-case"),
   stepNavItems: Array.from(document.querySelectorAll("[data-step-nav]")),
   globalAlert: document.getElementById("global-alert-banner"),
   panel1: document.getElementById("panel-step-1"),
@@ -433,13 +440,6 @@ function closeModalEl(modalEl) {
   modalEl.setAttribute("inert", "");
 }
 
-function syncSoundToggleUI() {
-  if (!els.btnToggleSfx) return;
-  const enabled = isSoundEnabled();
-  els.btnToggleSfx.setAttribute("aria-pressed", String(enabled));
-  els.btnToggleSfx.title = enabled ? "Efek suara UI: Aktif" : "Efek suara UI: Nonaktif";
-}
-
 function syncHeaderHeight() {
   if (!els.siteHeader) return;
   const h = Math.ceil(els.siteHeader.getBoundingClientRect().height);
@@ -753,7 +753,7 @@ function setMode(nextMode) {
 
   els.step2Heading.textContent = isSantai
     ? "2. Pilih Gaya Mainmu"
-    : "2. Pembobotan AHP Mode Teliti (15 Pasangan)";
+    : "2. Pembobotan AHP Mode Presisi (15 Pasangan)";
 
   els.step2Desc.innerHTML = isSantai
     ? "Pilih gaya yang paling cocok dengan kondisimu sekarang—bobot di balik layar otomatis terhitung pakai rumus AHP valid."
@@ -762,6 +762,7 @@ function setMode(nextMode) {
   const ws = getActiveWorkspace();
   renderGlobalAlert([], [], ws.step >= 2 ? computeWorkspaceAHP(ws) : null);
   renderQuickExamples();
+  renderPrecisionCases();
   renderAlternatives();
   renderStep2();
   setActivePanel(ws.step, { scrollTop: false, stagger: true });
@@ -772,7 +773,7 @@ function setMode(nextMode) {
   showToast(
     isSantai
       ? "Mode Santai aktif (workspace terpisah)"
-      : "Mode Teliti aktif (Focus Mode terpisah)"
+      : "Mode Presisi aktif (Focus Mode terpisah)"
   );
 }
 
@@ -831,13 +832,14 @@ function resetActiveWorkspace() {
   state.workspaces[mode] = createEmptyWorkspace(mode);
   renderGlobalAlert([], [], null);
   renderQuickExamples();
+  renderPrecisionCases();
   renderAlternatives();
   renderStep2();
   setActivePanel(1, { stagger: true });
   showToast(
     mode === "santai"
       ? "Workspace Mode Santai direset ke awal (kosong)"
-      : "Workspace Mode Teliti direset ke awal (kosong)"
+      : "Workspace Mode Presisi direset ke awal (kosong)"
   );
 }
 
@@ -2019,35 +2021,116 @@ function applyPendingExampleToForm() {
   els.altContainer.scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
-function loadManualValidationDataset() {
-  activeRunId++;
+function syncPrecisionCaseBar() {
   const ws = state.workspaces.teliti;
-  ws.alternatives = MANUAL_VALIDATION_DATASET.alternatives.map((item) => {
+  const selected =
+    PRECISION_CASE_STUDIES.find((cs) => cs.id === ws.pendingPrecisionCaseId) || null;
+  if (els.precisionCaseMeta) {
+    if (selected) {
+      els.precisionCaseMeta.innerHTML = `<strong>${escapeHtml(selected.title)}:</strong> ${escapeHtml(selected.metaSummary)}`;
+    } else {
+      els.precisionCaseMeta.textContent =
+        "Pilih salah satu studi kasus di atas dulu untuk melihat spesifikasinya.";
+    }
+  }
+  if (els.btnApplyPrecisionCase) {
+    els.btnApplyPrecisionCase.disabled = !selected;
+  }
+}
+
+function renderPrecisionCases() {
+  if (!els.precisionCasesGrid) return;
+  const ws = state.workspaces.teliti;
+  els.precisionCasesGrid.innerHTML = PRECISION_CASE_STUDIES.map((cs) => {
+    const selected = ws.pendingPrecisionCaseId === cs.id;
+    return `
+      <button
+        type="button"
+        class="precision-case-card ${selected ? "is-selected" : ""}"
+        aria-pressed="${selected}"
+        data-precision-case="${cs.id}"
+      >
+        <span class="precision-case-badge">${escapeHtml(cs.badge)}</span>
+        <span class="precision-case-title">${escapeHtml(cs.title)}</span>
+      </button>
+    `;
+  }).join("");
+  syncPrecisionCaseBar();
+}
+
+function formatPrecisionInputValue(criterion, rawVal) {
+  if (typeof rawVal === "number" && Number.isFinite(rawVal)) {
+    return formatExtractedValueForInput(criterion, rawVal);
+  }
+  const parsed = parseIndonesianNumber(rawVal);
+  if (parsed.ok) {
+    return formatExtractedValueForInput(criterion, parsed.value);
+  }
+  return String(rawVal ?? "");
+}
+
+function applyPendingPrecisionCaseToForm() {
+  const ws = state.workspaces.teliti;
+  const cs = PRECISION_CASE_STUDIES.find((item) => item.id === ws.pendingPrecisionCaseId);
+  if (!cs) return;
+  activeRunId++;
+  cancelScoreCountUp();
+
+  ws.alternatives = cs.alternatives.map((item) => {
+    const formattedValues = {};
+    const ev = createEmptyEvidence();
     const meta = createEmptyEvidenceMeta();
     for (const c of CRITERIA) {
-      if ((item.evidence?.[c.id] || "").trim()) {
+      formattedValues[c.id] = formatPrecisionInputValue(c, item.values[c.id]);
+      ev[c.id] = item.evidence?.[c.id] || "";
+      if (ev[c.id].trim()) {
         meta[c.id] = { type: "manual", label: "Catatan Manual" };
       }
     }
     return {
       id: `alt-${altSeq++}`,
       name: item.name,
-      values: { ...item.values },
-      evidence: { ...item.evidence },
+      values: formattedValues,
+      evidence: ev,
       evidenceMeta: meta,
       showEvidence: true,
     };
   });
-  ws.pairwiseUpper = { ...MANUAL_VALIDATION_DATASET.pairwiseUpper };
-  ws.prioritySource = "custom";
-  ws.isSampleLoaded = true;
-  ws.hasResult = false;
-  ws.lastWhatIfTOPSIS = null;
 
-  renderAlternatives();
+  ws.pairwiseUpper = { ...cs.pairwiseUpper };
+  ws.prioritySource = "custom";
+  ws.isSampleLoaded = Boolean(cs.isValidationSample);
+  ws.hasResult = false;
+  ws.lastTOPSIS = null;
+  ws.lastWhatIfTOPSIS = null;
+  ws.whatIfRawWeights = null;
+  ws.lastParsedAlternatives = null;
+  ws.step = 1;
+
+  renderGlobalAlert([], [], null);
+  renderAlternatives(new Set(), { immediateReveal: true });
   renderStep2();
-  showToast("Kasus Uji Validasi Manual dimuat ke Mode Teliti ✓");
-  startChoreographedCalculation();
+  setActivePanel(1, { scrollTop: false, stagger: false });
+  syncAllQuickChips();
+  syncAllSliderVisuals();
+
+  if (!prefersReducedMotion()) {
+    const cards = Array.from(els.altContainer.querySelectorAll(".duel-card"));
+    cards.forEach((card) => {
+      card.classList.remove("is-data-applied");
+      void card.offsetWidth;
+      card.classList.add("is-data-applied");
+    });
+    window.setTimeout(() => {
+      cards.forEach((card) => card.classList.remove("is-data-applied"));
+    }, 950);
+  }
+
+  playStep();
+  showToast(
+    "Studi kasus & matriks AHP (CR < 0,10) dimuat ke Step 1. Cek angka & Kartu Bukti dulu, lalu lanjut ke Prioritas!"
+  );
+  els.altContainer.scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
 /* ============================================================
@@ -2465,18 +2548,29 @@ function handleNativeShareClick() {
    EVENTS
    ============================================================ */
 function bindEvents() {
-  if (els.btnToggleSfx) {
-    els.btnToggleSfx.addEventListener("click", () => {
-      const next = !isSoundEnabled();
-      setSoundEnabled(next);
-      syncSoundToggleUI();
-      if (next) playTap();
-      showToast(next ? "Efek suara UI diaktifkan" : "Efek suara UI dimatikan");
+  els.btnModeSantai.addEventListener("click", () => setMode("santai"));
+  els.btnModeTeliti.addEventListener("click", () => setMode("teliti"));
+
+  // Mode Presisi: 2-step curated technical case studies (pilih dulu -> klik Muat Studi Kasus ke Form)
+  if (els.precisionCasesGrid) {
+    els.precisionCasesGrid.addEventListener("click", (e) => {
+      const card = e.target.closest("[data-precision-case]");
+      if (!card) return;
+      playTap();
+      const ws = state.workspaces.teliti;
+      ws.pendingPrecisionCaseId = card.dataset.precisionCase;
+      els.precisionCasesGrid.querySelectorAll("[data-precision-case]").forEach((btn) => {
+        const selected = btn.dataset.precisionCase === ws.pendingPrecisionCaseId;
+        btn.classList.toggle("is-selected", selected);
+        btn.setAttribute("aria-pressed", String(selected));
+      });
+      syncPrecisionCaseBar();
     });
   }
 
-  els.btnModeSantai.addEventListener("click", () => setMode("santai"));
-  els.btnModeTeliti.addEventListener("click", () => setMode("teliti"));
+  if (els.btnApplyPrecisionCase) {
+    els.btnApplyPrecisionCase.addEventListener("click", applyPendingPrecisionCaseToForm);
+  }
 
   // Step 1 Quick Examples: 2-step flow (pilih chip dulu -> klik Pakai Contoh Ini ke Form)
   els.quickExamplesContainer.addEventListener("click", (e) => {
@@ -2524,10 +2618,6 @@ function bindEvents() {
   els.btnRerunDuel.addEventListener("click", () => {
     playTap();
     startChoreographedCalculation();
-  });
-  els.btnLoadSample.addEventListener("click", () => {
-    playTap();
-    loadManualValidationDataset();
   });
   els.btnResetAll.addEventListener("click", resetActiveWorkspace);
   els.btnRestartStep2.addEventListener("click", resetActiveWorkspace);
@@ -2907,9 +2997,9 @@ function bindEvents() {
 
 // Init
 syncHeaderHeight();
-syncSoundToggleUI();
 document.fonts?.ready?.then(syncHeaderHeight);
 renderQuickExamples();
+renderPrecisionCases();
 renderAlternatives();
 triggerStaggerIn(els.altContainer, ".duel-card");
 renderStep2();
