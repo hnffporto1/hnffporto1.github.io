@@ -6,6 +6,7 @@ import {
   buildPairwiseMatrix,
   calculateAHP,
   enforceReciprocalMatrix,
+  sliderToSaaty,
 } from "../js/ahp.js";
 import { calculateTOPSIS } from "../js/topsis.js";
 import { PRIORITY_PRESETS, QUICK_EXAMPLES, getRandomScenario } from "../js/presets.js";
@@ -312,6 +313,53 @@ for (const scenario of QUICK_EXAMPLES) {
 console.log(
   `  ✓ Seluruh ${QUICK_EXAMPLES.length} skenario cepat valid (C1–C6 dalam rentang, TOPSIS non-NaN, getRandomScenario tidak mengulang)`
 );
+
+// -----------------------------------------------------------------
+// TEST 6: Audit Permanen — Arah Pairwise AHP, Dominasi Mutlak TOPSIS, & Identik Anti-NaN
+// -----------------------------------------------------------------
+console.log("\n[TEST 6] Audit Permanen AHP & TOPSIS (Test A, B, C)");
+
+// Test A: Arah Pairwise AHP (a12 = 5 -> w1 > w2; a12 = 1/5 -> w2 > w1; slider kiri -> a12 > 1)
+assert.equal(sliderToSaaty(-4), 5, "Slider kiri (-4) harus menghasilkan a12 = 5");
+assert.equal(sliderToSaaty(4), 1 / 5, "Slider kanan (+4) harus menghasilkan a12 = 1/5");
+const ahpLeft = calculateAHP(buildPairwiseMatrix(6, { "0-1": 5 }));
+const ahpRight = calculateAHP(buildPairwiseMatrix(6, { "0-1": 1 / 5 }));
+assert.ok(ahpLeft.weights[0] > ahpLeft.weights[1], "Test A: a12=5 wajib menghasilkan w1 > w2");
+assert.ok(ahpRight.weights[1] > ahpRight.weights[0], "Test A: a12=1/5 wajib menghasilkan w2 > w1");
+console.log(
+  `  ✓ Test A (Arah Pairwise AHP): a12=5 => w1(${fmt(ahpLeft.weights[0])}) > w2(${fmt(ahpLeft.weights[1])}); a12=1/5 => w2(${fmt(ahpRight.weights[1])}) > w1(${fmt(ahpRight.weights[0])})`
+);
+
+// Test B: Dominasi Mutlak TOPSIS (Ide A unggul di seluruh 6 kriteria -> CA = 1.0, CB = 0.0)
+const domTopsis = calculateTOPSIS({
+  alternatives: [
+    // C1(Cost low), C2(Benefit high), C3(Benefit high), C4(Cost low), C5(Cost low), C6(Cost low)
+    { name: "Ide Dominan A", values: [2000000, 80, 10, 1, 10, 1] },
+    { name: "Ide Lemah B", values: [50000000, 10, 2, 10, 80, 10] },
+  ],
+  criteria: CRITERIA,
+  weights: [1 / 6, 1 / 6, 1 / 6, 1 / 6, 1 / 6, 1 / 6],
+});
+assert.equal(domTopsis.ranking[0].name, "Ide Dominan A", "Test B: Ide Dominan A wajib Rank #1");
+approxEqual(domTopsis.scores[0], 1.0, 1e-9, "Test B: Skor Ide A harus tepat 1.0");
+approxEqual(domTopsis.scores[1], 0.0, 1e-9, "Test B: Skor Ide B harus tepat 0.0");
+console.log(
+  `  ✓ Test B (Dominasi Mutlak TOPSIS): #1 ${domTopsis.ranking[0].name} (C_A = ${fmt(domTopsis.scores[0])}, C_B = ${fmt(domTopsis.scores[1])})`
+);
+
+// Test C: Dua Ide Identik (anti-NaN / anti-Infinity -> seri 0.5)
+const tieTopsis = calculateTOPSIS({
+  alternatives: [
+    { name: "Ide Identik 1", values: [15000000, 45, 7, 5, 40, 4] },
+    { name: "Ide Identik 2", values: [15000000, 45, 7, 5, 40, 4] },
+  ],
+  criteria: CRITERIA,
+  weights: ahp6.weights,
+});
+assert.equal(tieTopsis.scores[0], 0.5, "Test C: Ide Identik 1 harus skor 0.5");
+assert.equal(tieTopsis.scores[1], 0.5, "Test C: Ide Identik 2 harus skor 0.5");
+assert.ok(tieTopsis.scores.every(Number.isFinite), "Test C: Tidak boleh NaN/Infinity");
+console.log("  ✓ Test C (Dua Ide Identik): C1 = 0.5000, C2 = 0.5000 (anti-NaN, SERI)");
 
 console.log("\n=================================================================");
 console.log("SEMUA PENGUJIAN VALIDASI MATEMATIS LULUS (PASS 100%)");

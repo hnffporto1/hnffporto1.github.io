@@ -170,7 +170,7 @@
           <span class="teliti-step-num">01</span>
           <div>
             <strong>Input Data &amp; Bukti</strong>
-            <p>Isi angka format Indonesia untuk C1–C6 atau tarik data pasar lewat Riset AI.</p>
+            <p>Isi angka format Indonesia untuk C1–C6 atau klik Minta AI Carikan Data.</p>
           </div>
         </div>
         <div class="teliti-step-card">
@@ -197,23 +197,23 @@
       </div>
     </section>
 
-    <!-- INTERACTIVE 3-STEP PROGRESS STEPPER -->
-    <nav class="stepper entrance-item" style="--stagger: 1" aria-label="Tahapan perhitungan">
-      <button type="button" class="step-item is-active" data-step-nav="1">
+    <!-- NON-CLICKABLE 3-STEP PROGRESS INDICATOR -->
+    <div class="stepper entrance-item" style="--stagger: 1" role="region" aria-label="Indikator tahapan perbandingan">
+      <div class="step-item is-active" data-step-nav="1" aria-current="step">
         <span class="step-num">1</span>
         <span class="step-label">Adu Ide</span>
-      </button>
+      </div>
       <span class="step-line" aria-hidden="true"></span>
-      <button type="button" class="step-item" data-step-nav="2">
+      <div class="step-item" data-step-nav="2">
         <span class="step-num">2</span>
         <span class="step-label">Prioritas</span>
-      </button>
+      </div>
       <span class="step-line" aria-hidden="true"></span>
-      <button type="button" class="step-item" data-step-nav="3">
+      <div class="step-item" data-step-nav="3">
         <span class="step-num">3</span>
         <span class="step-label">Hasil</span>
-      </button>
-    </nav>
+      </div>
+    </div>
 
     <!-- CONTEXTUAL ALERT BANNER (HARD ERRORS / LUAR RENTANG / CR >= 0.1) -->
     <section
@@ -296,10 +296,15 @@
         </div>
       </div>
 
-      <div class="panel-footer">
-        <button type="button" id="btn-back-step-1" class="btn btn-ghost">
-          ← Kembali
-        </button>
+      <div class="panel-footer step2-footer">
+        <div class="panel-footer-left">
+          <button type="button" id="btn-back-step-1" class="btn btn-ghost">
+            ← Kembali
+          </button>
+          <button type="button" id="btn-restart-step-2" class="btn btn-ghost">
+            Mulai Ulang
+          </button>
+        </div>
         <button type="button" id="btn-run-duel" class="btn btn-coral btn-lg">
           Adu Ide &amp; Lihat Pemenang!
         </button>
@@ -338,8 +343,14 @@
             ✓ 3 Tahap Hitung Selesai · Lihat Log ▾
           </button>
           <div class="proc-strip-actions">
+            <button type="button" id="btn-back-step-2" class="btn btn-ghost btn-sm">
+              ← Ubah Prioritas
+            </button>
             <button type="button" id="btn-edit-input" class="btn btn-ghost btn-sm">
-              ← Edit Input
+              ← Edit Ide
+            </button>
+            <button type="button" id="btn-restart-step-3" class="btn btn-ghost btn-sm">
+              Mulai Ulang
             </button>
             <button type="button" id="btn-rerun-duel" class="btn btn-primary-soft btn-sm">
               Ulangi

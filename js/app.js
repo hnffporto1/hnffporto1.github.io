@@ -17,6 +17,11 @@ import { researchBusinessIdea, isPlaceholderIdeaName } from "./research.js";
 import { sanitizeUrl } from "./research-validator.js";
 import { renderShareCardCanvas } from "./share-card.js";
 
+const MIN_ALTERNATIVES = 2;
+const MAX_ALTERNATIVES = 5;
+const BALANCED_PRESET =
+  PRIORITY_PRESETS.find((p) => p.id === "seimbang") || PRIORITY_PRESETS[3];
+
 const SANTAI_MICRO_HINTS = Object.freeze({
   C1: "Perkiraan duit awal sampai usaha siap jalan.",
   C2: "Persentase untung sebelum biaya operasional.",
@@ -26,13 +31,16 @@ const SANTAI_MICRO_HINTS = Object.freeze({
   C6: "Seberapa ribet izin, alat, atau skill awalnya?",
 });
 
-const MIN_ALTERNATIVES = 2;
-const MAX_ALTERNATIVES = 5;
-
 let altSeq = 1;
 let activeRunId = 0;
 let scrollRevealObserver = null;
 let researchAbortController = null;
+
+function createEmptyEvidence() {
+  const ev = {};
+  for (const c of CRITERIA) ev[c.id] = "";
+  return ev;
+}
 
 function createEmptyEvidenceMeta() {
   const meta = {};
@@ -40,47 +48,50 @@ function createEmptyEvidenceMeta() {
   return meta;
 }
 
-function createStarterAlternative(defaultName, variant = 0) {
-  const starterValues =
-    variant === 0
-      ? { C1: "15.000.000", C2: "45", C3: "8", C4: "7", C5: "40", C6: "5" }
-      : { C1: "3.000.000", C2: "60", C3: "5", C4: "4", C5: "15", C6: "2" };
-  const evidence = {};
-  for (const c of CRITERIA) evidence[c.id] = "";
+function createBlankIdea() {
   return {
     id: `alt-${altSeq++}`,
-    name: defaultName,
-    values: { ...starterValues },
-    evidence,
+    name: "",
+    values: { C1: "", C2: "0", C3: "0", C4: "0", C5: "0", C6: "0" },
+    evidence: createEmptyEvidence(),
     evidenceMeta: createEmptyEvidenceMeta(),
     showEvidence: false,
   };
 }
 
-const defaultPreset = PRIORITY_PRESETS.find((p) => p.id === "kejar-cuan") || PRIORITY_PRESETS[0];
+function createEmptyWorkspace(mode) {
+  return {
+    mode,
+    step: 1,
+    prioritySource: "seimbang",
+    alternatives: [createBlankIdea(), createBlankIdea()],
+    pairwiseUpper: { ...BALANCED_PRESET.pairwiseUpper },
+    isSampleLoaded: false,
+    hasResult: false,
+    lastAHP: null,
+    lastTOPSIS: null,
+    lastWhatIfTOPSIS: null,
+    lastParsedAlternatives: null,
+    whatIfRawWeights: null,
+    focusedAltIndex: 0,
+    activeScenarioId: null,
+  };
+}
 
 const state = {
-  mode: "santai", // "santai" | "teliti"
-  step: 1, // 1 | 2 | 3
-  prioritySource: defaultPreset.id, // preset id | "custom"
-  alternatives: [
-    createStarterAlternative("Ide Usaha A", 0),
-    createStarterAlternative("Ide Usaha B", 1),
-  ],
-  pairwiseUpper: { ...defaultPreset.pairwiseUpper },
-  isSampleLoaded: false,
-  hasResult: false,
-  lastAHP: null,
-  lastTOPSIS: null,
-  lastWhatIfTOPSIS: null,
-  lastParsedAlternatives: null,
-  whatIfRawWeights: null,
-  focusedAltIndex: 0,
-  activeScenarioId: null,
+  mode: "santai",
+  workspaces: {
+    santai: createEmptyWorkspace("santai"),
+    teliti: createEmptyWorkspace("teliti"),
+  },
   researchLoadingAltId: null,
-  pendingResearch: null,
+  pendingResearch: null, // { originMode, originIdeaId, result }
   shareAssets: null,
 };
+
+function getActiveWorkspace() {
+  return state.workspaces[state.mode];
+}
 
 const els = {
   siteHeader: document.getElementById("site-header"),
@@ -92,7 +103,7 @@ const els = {
   btnRandomExample: document.getElementById("btn-random-example"),
   activeScenarioPill: document.getElementById("active-scenario-pill"),
   btnLoadSample: document.getElementById("btn-load-sample"),
-  stepNavBtns: Array.from(document.querySelectorAll("[data-step-nav]")),
+  stepNavItems: Array.from(document.querySelectorAll("[data-step-nav]")),
   globalAlert: document.getElementById("global-alert-banner"),
   panel1: document.getElementById("panel-step-1"),
   panel2: document.getElementById("panel-step-2"),
@@ -107,6 +118,7 @@ const els = {
   btnResetAll: document.getElementById("btn-reset-all"),
   btnNextStep2: document.getElementById("btn-next-step-2"),
   btnBackStep1: document.getElementById("btn-back-step-1"),
+  btnRestartStep2: document.getElementById("btn-restart-step-2"),
   btnResetAhp: document.getElementById("btn-reset-ahp"),
   btnRunDuel: document.getElementById("btn-run-duel"),
   viewSantaiPriorities: document.getElementById("view-santai-priorities"),
@@ -122,7 +134,9 @@ const els = {
   processCollapsed: document.getElementById("process-collapsed"),
   processTimerLabel: document.getElementById("process-timer-label"),
   btnToggleProcLog: document.getElementById("btn-toggle-proc-log"),
+  btnBackStep2: document.getElementById("btn-back-step-2"),
   btnEditInput: document.getElementById("btn-edit-input"),
+  btnRestartStep3: document.getElementById("btn-restart-step-3"),
   btnRerunDuel: document.getElementById("btn-rerun-duel"),
   resultsWrapper: document.getElementById("results-wrapper"),
   resultCrNotice: document.getElementById("result-cr-notice"),
@@ -160,32 +174,32 @@ const els = {
 };
 
 /* ============================================================
-   UTILITIES: HEADER HEIGHT, TOAST, SCROLL-REVEAL, SCROLL-SPY
+   SLOW-CAMOUFLAGE SLIDERS & 2-WAY CHIP SYNC
    ============================================================ */
 const SLIDER_BASE_COLOR = "var(--slider-base, rgba(148, 163, 184, 0.24))";
 
 const SLIDER_PALETTES = Object.freeze({
   pairwise: [
-    { pos: 0, rgb: [217, 56, 30] }, // #D9381E Coral
-    { pos: 0.25, rgb: [219, 39, 119] }, // #DB2777 Berry Rose
-    { pos: 0.5, rgb: [79, 70, 229] }, // #4F46E5 Indigo
-    { pos: 0.75, rgb: [37, 99, 235] }, // #2563EB Cobalt
-    { pos: 1, rgb: [15, 118, 110] }, // #0F766E Deep Teal
+    { pos: 0, rgb: [217, 56, 30] },
+    { pos: 0.25, rgb: [219, 39, 119] },
+    { pos: 0.5, rgb: [79, 70, 229] },
+    { pos: 0.75, rgb: [37, 99, 235] },
+    { pos: 1, rgb: [15, 118, 110] },
   ],
   benefit: [
-    { pos: 0, rgb: [217, 56, 30] }, // #D9381E
-    { pos: 0.5, rgb: [217, 119, 6] }, // #D97706
-    { pos: 1, rgb: [4, 120, 87] }, // #047857
+    { pos: 0, rgb: [217, 56, 30] },
+    { pos: 0.5, rgb: [217, 119, 6] },
+    { pos: 1, rgb: [4, 120, 87] },
   ],
   cost: [
-    { pos: 0, rgb: [4, 120, 87] }, // #047857
-    { pos: 0.5, rgb: [37, 99, 235] }, // #2563EB
-    { pos: 1, rgb: [225, 29, 72] }, // #E11D48
+    { pos: 0, rgb: [4, 120, 87] },
+    { pos: 0.5, rgb: [37, 99, 235] },
+    { pos: 1, rgb: [225, 29, 72] },
   ],
   weight: [
-    { pos: 0, rgb: [2, 132, 199] }, // #0284C7
-    { pos: 0.5, rgb: [124, 58, 237] }, // #7C3AED
-    { pos: 1, rgb: [217, 56, 30] }, // #D9381E
+    { pos: 0, rgb: [2, 132, 199] },
+    { pos: 0.5, rgb: [124, 58, 237] },
+    { pos: 1, rgb: [217, 56, 30] },
   ],
 });
 
@@ -221,11 +235,19 @@ function interpolatePaletteColor(stops, t) {
 function updateSliderVisual(inputEl) {
   if (!inputEl) return;
   const kind = inputEl.dataset.sliderKind || "weight";
-  const stops = SLIDER_PALETTES[kind] || SLIDER_PALETTES.weight;
-
   const min = Number(inputEl.min ?? 0);
   const max = Number(inputEl.max ?? 100);
   const val = Number(inputEl.value ?? min);
+
+  // Neutral grey state saat nilai 0 untuk slider C2 (benefit) & C5 (cost)
+  if ((kind === "benefit" || kind === "cost") && val <= 0) {
+    inputEl.style.setProperty("--thumb-color", "#94a3b8");
+    inputEl.style.setProperty("--thumb-glow", "rgba(148, 163, 184, 0.20)");
+    inputEl.style.setProperty("--track-bg", SLIDER_BASE_COLOR);
+    return;
+  }
+
+  const stops = SLIDER_PALETTES[kind] || SLIDER_PALETTES.weight;
   const t = max === min ? 0.5 : Math.min(1, Math.max(0, (val - min) / (max - min)));
   const pct = t * 100;
   const { hex: thumbColor, glow: thumbGlow } = interpolatePaletteColor(stops, t);
@@ -258,10 +280,59 @@ function updateSliderVisual(inputEl) {
   inputEl.style.setProperty("--track-bg", trackBg);
 }
 
-function syncAllSliderVisuals() {
-  document.querySelectorAll('input[type="range"].smooth-slider').forEach(updateSliderVisual);
+function syncAllSliderVisuals(scopeEl = document) {
+  scopeEl.querySelectorAll('input[type="range"].smooth-slider').forEach(updateSliderVisual);
 }
 
+/**
+ * Sinkronisasi 2 arah in-place untuk seluruh chip auto-fill (C1, C3, C4, C5, C6)
+ * dan kartu Gaya Main Step 2 tanpa me-re-render DOM (anti-hilang fokus input!).
+ */
+function syncAllQuickChips(scopeEl = document) {
+  const ws = getActiveWorkspace();
+  const cards =
+    scopeEl && typeof scopeEl.matches === "function" && scopeEl.matches("[data-alt-card]")
+      ? [scopeEl]
+      : Array.from(scopeEl.querySelectorAll("[data-alt-card]"));
+
+  cards.forEach((card) => {
+    const altId = card.dataset.altCard;
+    const alt = ws.alternatives.find((a) => a.id === altId);
+    if (!alt) return;
+
+    const critIds = ["C1", "C3", "C4", "C5", "C6"];
+    for (const critId of critIds) {
+      const chips = card.querySelectorAll(`[data-chip-alt="${altId}"][data-chip-crit="${critId}"]`);
+      if (chips.length === 0) continue;
+
+      const parsed = parseIndonesianNumber(alt.values[critId]);
+      const numericVal = parsed.ok && parsed.value > 0 ? parsed.value : null;
+
+      chips.forEach((chip) => {
+        const chipParsed = parseIndonesianNumber(chip.dataset.chipVal);
+        const isMatch =
+          numericVal !== null &&
+          chipParsed.ok &&
+          Math.abs(numericVal - chipParsed.value) < 1e-6;
+        chip.classList.toggle("is-active", isMatch);
+        chip.setAttribute("aria-pressed", String(isMatch));
+      });
+    }
+  });
+
+  // Sinkronisasi kartu Gaya Main Step 2 pada Mode Santai
+  if (state.mode === "santai") {
+    scopeEl.querySelectorAll("[data-preset-id]").forEach((card) => {
+      const active = ws.prioritySource === card.dataset.presetId;
+      card.classList.toggle("is-selected", active);
+      card.setAttribute("aria-pressed", String(active));
+    });
+  }
+}
+
+/* ============================================================
+   UTILITIES: HEADER HEIGHT, TOAST, SCROLL-REVEAL, SCROLL-SPY
+   ============================================================ */
 function syncHeaderHeight() {
   if (!els.siteHeader) return;
   const h = Math.ceil(els.siteHeader.getBoundingClientRect().height);
@@ -302,9 +373,25 @@ function describeSaatyComparison(left, right, val) {
 }
 
 function getMarginLabel(pct) {
+  if (pct <= 0) return "";
   if (pct < 25) return "Tipis";
   if (pct < 55) return "Sehat";
   return "Tebal";
+}
+
+function formatSantaiReadout(crit, rawValue) {
+  const parsed = parseIndonesianNumber(rawValue);
+  if (!parsed.ok || parsed.value <= 0) {
+    if (crit.id === "C1") return "Rp 0";
+    if (crit.id === "C2") return "0%";
+    if (crit.id === "C5") return "0 jam";
+    return "0 / 10";
+  }
+  if (crit.id === "C2") {
+    const label = getMarginLabel(parsed.value);
+    return `${formatIndonesianNumber(parsed.value, 1)}%${label ? ` • ${label}` : ""}`;
+  }
+  return formatCriterionValue(crit, parsed.value);
 }
 
 function refreshScrollReveal() {
@@ -345,7 +432,8 @@ function updateScrollSpyAndBackToTop() {
   const y = window.scrollY || window.pageYOffset;
   els.btnBackToTop.classList.toggle("is-visible", y > 260);
 
-  if (state.step !== 3 || els.resultsWrapper.classList.contains("hidden")) return;
+  const ws = getActiveWorkspace();
+  if (ws.step !== 3 || els.resultsWrapper.classList.contains("hidden")) return;
 
   const headerH = parseInt(
     getComputedStyle(document.documentElement).getPropertyValue("--header-h") || "64",
@@ -369,32 +457,35 @@ function updateScrollSpyAndBackToTop() {
 }
 
 /* ============================================================
-   VALIDATION & AHP COMPUTATION
+   VALIDATION & AHP COMPUTATION (WORKSPACE-SCOPED)
    ============================================================ */
-function computeCurrentAHP() {
-  const matrix = buildPairwiseMatrix(CRITERIA.length, state.pairwiseUpper);
+function computeWorkspaceAHP(ws = getActiveWorkspace()) {
+  const matrix = buildPairwiseMatrix(CRITERIA.length, ws.pairwiseUpper);
   const ahp = calculateAHP(matrix);
-  state.lastAHP = ahp;
+  ws.lastAHP = ahp;
   return ahp;
 }
 
-function validateAlternativesState() {
+function validateWorkspaceAlternatives(ws = getActiveWorkspace()) {
   const hardErrors = [];
   const rangeWarnings = [];
   const fieldErrors = {};
+  const incompleteIds = new Set();
   const parsedAlternatives = [];
 
-  if (state.alternatives.length < MIN_ALTERNATIVES) {
+  if (ws.alternatives.length < MIN_ALTERNATIVES) {
     hardErrors.push("Minimal harus ada 2 ide usaha untuk dibandingkan.");
   }
 
-  state.alternatives.forEach((alt, idx) => {
-    const label = alt.name.trim() || `Ide Usaha #${idx + 1}`;
+  ws.alternatives.forEach((alt, idx) => {
+    const cleanName = alt.name.trim();
+    const label = cleanName || `Ide Usaha #${idx + 1}`;
     const numericValues = [];
     fieldErrors[alt.id] = {};
 
-    if (!alt.name.trim()) {
-      hardErrors.push(`Ide #${idx + 1}: nama ide usaha tidak boleh kosong.`);
+    if (cleanName.length < 2) {
+      hardErrors.push(`Ide #${idx + 1}: isi nama ide usaha minimal 2 huruf.`);
+      incompleteIds.add(alt.id);
     }
 
     CRITERIA.forEach((c) => {
@@ -404,15 +495,17 @@ function validateAlternativesState() {
       if (!parsed.ok) {
         fieldErrors[alt.id][c.id] = parsed.error;
         hardErrors.push(`${label} — ${c.id} (${c.name}): ${parsed.error}`);
+        incompleteIds.add(alt.id);
         numericValues.push(NaN);
         return;
       }
 
-      // Hard-block untuk Modal Awal <= 0
-      if (c.id === "C1" && parsed.value <= 0) {
-        const msg = `${c.id} (${c.name}) harus lebih besar dari 0.`;
+      // Semua kriteria wajib > 0 untuk dapat diadu secara valid
+      if (parsed.value <= 0) {
+        const msg = `${c.id} (${c.name}) belum diisi (harus > 0).`;
         fieldErrors[alt.id][c.id] = msg;
         hardErrors.push(`${label} — ${msg}`);
+        incompleteIds.add(alt.id);
         numericValues.push(parsed.value);
         return;
       }
@@ -435,7 +528,7 @@ function validateAlternativesState() {
     });
   });
 
-  return { hardErrors, rangeWarnings, fieldErrors, parsedAlternatives };
+  return { hardErrors, rangeWarnings, fieldErrors, incompleteIds, parsedAlternatives };
 }
 
 function renderGlobalAlert(hardErrors = [], rangeWarnings = [], ahp = null) {
@@ -456,20 +549,59 @@ function renderGlobalAlert(hardErrors = [], rangeWarnings = [], ahp = null) {
 
   els.globalAlert.classList.remove("hidden");
   els.globalAlert.innerHTML = `
-    <strong>${hardErrors.length > 0 ? "Periksa Input Wajib" : "Banner Peringatan Luar Rentang / Konsistensi"} (${items.length})</strong>
+    <strong>${hardErrors.length > 0 ? "Lengkapi Input Sebelum Lanjut" : "Banner Peringatan Luar Rentang / Konsistensi"} (${items.length})</strong>
     <ul>${items.map((m) => `<li>${escapeHtml(m)}</li>`).join("")}</ul>
   `;
 }
 
 /* ============================================================
-   MODE SWITCHING & STEP NAVIGATION (SHARED STATE SAFE)
+   ISOLATED MODE SWITCHING & STEP NAVIGATION
    ============================================================ */
+function updateStepperVisual(stepNum) {
+  els.stepNavItems.forEach((item) => {
+    const n = Number(item.dataset.stepNav);
+    const active = n === stepNum;
+    item.classList.toggle("is-active", active);
+    item.classList.toggle("is-done", n < stepNum);
+    if (active) {
+      item.setAttribute("aria-current", "step");
+    } else {
+      item.removeAttribute("aria-current");
+    }
+  });
+}
+
+function setActivePanel(stepNum, { scrollTop = true } = {}) {
+  const ws = getActiveWorkspace();
+  ws.step = stepNum;
+  [els.panel1, els.panel2, els.panel3].forEach((panel, idx) => {
+    const active = idx + 1 === stepNum;
+    panel.classList.toggle("hidden", !active);
+    panel.classList.toggle("is-visible", active);
+  });
+
+  updateStepperVisual(stepNum);
+
+  if (stepNum === 1) {
+    renderAlternatives();
+  } else if (stepNum === 2) {
+    renderStep2();
+  } else if (stepNum === 3 && ws.hasResult && ws.lastAHP && ws.lastTOPSIS && ws.lastParsedAlternatives) {
+    els.processExpanded.classList.add("hidden");
+    els.processCollapsed.classList.remove("hidden");
+    els.resultsWrapper.classList.remove("hidden");
+    renderFullResults(ws.lastAHP, ws.lastTOPSIS, ws.lastParsedAlternatives);
+  }
+
+  syncAllQuickChips();
+  syncAllSliderVisuals();
+  refreshScrollReveal();
+  if (scrollTop) window.scrollTo({ top: 0, behavior: "smooth" });
+}
+
 function setMode(nextMode) {
   if (state.mode === nextMode) return;
-  activeRunId++; // Cancel any in-flight calculation choreography
-  if (researchAbortController || state.researchLoadingAltId) {
-    closeResearchModal();
-  }
+  activeRunId++;
   state.mode = nextMode;
 
   document.documentElement.dataset.mode = nextMode;
@@ -488,7 +620,7 @@ function setMode(nextMode) {
 
   els.step1Desc.textContent = isSantai
     ? "Bandingkan 2–4 ide usaha sekaligus. Geser angka sesuai perkiraanmu—tidak harus persis 100%."
-    : "Isi angka presisi format Indonesia (mis. 15.000.000,5) untuk C1–C6 atau gunakan tombol Riset AI + Kartu Bukti.";
+    : "Isi angka presisi format Indonesia (mis. 15.000.000,5) untuk C1–C6 atau klik Minta AI Carikan Data.";
 
   els.step2Heading.textContent = isSantai
     ? "2. Pilih Gaya Mainmu"
@@ -498,52 +630,55 @@ function setMode(nextMode) {
     ? "Pilih gaya yang paling cocok dengan kondisimu sekarang—bobot di balik layar otomatis terhitung pakai rumus AHP valid."
     : "Atur 15 pasangan kriteria (skala Saaty 9–1–9). Sisi bawah matriks otomatis resiprokal (<code>1/a</code>) dengan live <code>CR</code>.";
 
+  const ws = getActiveWorkspace();
+  renderGlobalAlert([], [], ws.step >= 2 ? computeWorkspaceAHP(ws) : null);
+  renderQuickExamples();
   renderAlternatives();
   renderStep2();
+  setActivePanel(ws.step, { scrollTop: false });
   syncHeaderHeight();
+  syncAllQuickChips();
+  syncAllSliderVisuals();
   refreshScrollReveal();
   showToast(
     isSantai
-      ? "Mode Santai aktif (Sunset Peach Glass)"
-      : "Mode Teliti aktif (Dusk Slate Glass)"
+      ? "Mode Santai aktif (workspace terpisah)"
+      : "Mode Teliti aktif (Focus Mode terpisah)"
   );
 }
 
-function setActivePanel(stepNum) {
-  state.step = stepNum;
-  [els.panel1, els.panel2, els.panel3].forEach((panel, idx) => {
-    const active = idx + 1 === stepNum;
-    panel.classList.toggle("hidden", !active);
-    panel.classList.toggle("is-visible", active);
-  });
-
-  els.stepNavBtns.forEach((btn) => {
-    const n = Number(btn.dataset.stepNav);
-    btn.classList.toggle("is-active", n === stepNum);
-    btn.classList.toggle("is-done", n < stepNum);
-  });
-
-  if (stepNum === 2) renderStep2();
-  refreshScrollReveal();
-  window.scrollTo({ top: 0, behavior: "smooth" });
-}
-
 function goToStep(targetStep) {
+  const ws = getActiveWorkspace();
+
   if (targetStep === 1) {
     activeRunId++;
+    renderGlobalAlert([], [], null);
     setActivePanel(1);
     return;
   }
 
-  const { hardErrors, rangeWarnings } = validateAlternativesState();
-  const ahp = computeCurrentAHP();
-  renderGlobalAlert(hardErrors, rangeWarnings, targetStep >= 2 ? ahp : null);
+  if (targetStep === 2 && ws.step === 3) {
+    activeRunId++;
+    const ahp = computeWorkspaceAHP(ws);
+    renderGlobalAlert([], [], ahp);
+    setActivePanel(2);
+    return;
+  }
+
+  const { hardErrors, rangeWarnings, incompleteIds } = validateWorkspaceAlternatives(ws);
+  const ahp = computeWorkspaceAHP(ws);
 
   if (hardErrors.length > 0) {
-    renderAlternatives();
+    renderAlternatives(incompleteIds);
+    renderGlobalAlert(hardErrors, rangeWarnings, null);
+    showToast(
+      "Lengkapi nama ide dan semua kriteria (C1–C6) dulu, atau klik Minta AI Carikan Data / Coba Contoh Cepat."
+    );
     els.globalAlert.scrollIntoView({ behavior: "smooth", block: "center" });
     return;
   }
+
+  renderGlobalAlert([], rangeWarnings, targetStep >= 2 ? ahp : null);
 
   if (targetStep === 2) {
     activeRunId++;
@@ -556,18 +691,37 @@ function goToStep(targetStep) {
   }
 }
 
+function resetActiveWorkspace() {
+  activeRunId++;
+  const mode = state.mode;
+  state.workspaces[mode] = createEmptyWorkspace(mode);
+  renderGlobalAlert([], [], null);
+  renderQuickExamples();
+  renderAlternatives();
+  renderStep2();
+  setActivePanel(1);
+  showToast(
+    mode === "santai"
+      ? "Workspace Mode Santai direset ke awal (kosong)"
+      : "Workspace Mode Teliti direset ke awal (kosong)"
+  );
+}
+
 /* ============================================================
-   STEP 1 RENDERING (SANTAI & TELITI)
+   STEP 1 RENDERING (SANTAI & TELITI — BLANK INITIAL STATE)
    ============================================================ */
 function renderQuickExamples() {
+  const ws = state.workspaces.santai;
   const featured = QUICK_EXAMPLES.slice(0, 3);
+
   els.quickExamplesContainer.innerHTML = featured
     .map((ex, idx) => {
-      const isActive = state.activeScenarioId === ex.id;
+      const isActive = ws.activeScenarioId === ex.id;
       return `
         <button
           type="button"
           class="quick-example-chip ${isActive ? "is-active" : ""}"
+          aria-pressed="${isActive}"
           data-quick-ex="${ex.id}"
           data-chip-tone="${idx}"
         >
@@ -577,8 +731,8 @@ function renderQuickExamples() {
     })
     .join("");
 
-  const activeScenario = QUICK_EXAMPLES.find((e) => e.id === state.activeScenarioId);
-  const isInFeatured = featured.some((f) => f.id === state.activeScenarioId);
+  const activeScenario = QUICK_EXAMPLES.find((e) => e.id === ws.activeScenarioId);
+  const isInFeatured = featured.some((f) => f.id === ws.activeScenarioId);
 
   if (activeScenario && !isInFeatured && els.activeScenarioPill) {
     els.activeScenarioPill.textContent = `Skenario aktif: ${activeScenario.label}`;
@@ -599,19 +753,22 @@ function renderSantaiCardBody(alt, errMap) {
   const renderChipBlock = (critId, label, chips, extraControl = null) => {
     const crit = CRITERIA.find((c) => c.id === critId);
     const parsed = parseIndonesianNumber(alt.values[critId]);
-    const displayText = parsed.ok ? formatCriterionValue(crit, parsed.value) : "Perlu angka";
+    const numericVal = parsed.ok && parsed.value > 0 ? parsed.value : null;
+    const displayText = formatSantaiReadout(crit, alt.values[critId]);
     const err = errMap[critId];
 
-    // PENTING: Jangan paksa chip aktif jika nilai user tidak persis sama dengan chip!
     const chipsHtml = chips
       .map((ch) => {
         const chParsed = parseIndonesianNumber(ch.value);
         const exactMatch =
-          parsed.ok && chParsed.ok && Math.abs(parsed.value - chParsed.value) < 1e-6;
+          numericVal !== null &&
+          chParsed.ok &&
+          Math.abs(numericVal - chParsed.value) < 1e-6;
         return `
           <button
             type="button"
             class="chip-btn ${exactMatch ? "is-active" : ""}"
+            aria-pressed="${exactMatch}"
             data-chip-alt="${alt.id}"
             data-chip-crit="${critId}"
             data-chip-val="${escapeHtml(ch.value)}"
@@ -639,7 +796,7 @@ function renderSantaiCardBody(alt, errMap) {
     `;
   };
 
-  // C1: Modal Awal (chip + field angka format Indonesia)
+  // C1: Modal Awal (kosong default, placeholder="0")
   const c1Input = `
     <input
       type="text"
@@ -648,18 +805,16 @@ function renderSantaiCardBody(alt, errMap) {
       data-alt-id="${alt.id}"
       data-crit-id="C1"
       value="${escapeHtml(alt.values.C1 ?? "")}"
-      placeholder="Ketik modal (mis. 15.000.000)"
+      placeholder="0"
       autocomplete="off"
     />
   `;
 
-  // C2: Margin Kotor (slider 5%-90% + label dinamis Tipis/Sehat/Tebal + angka pasti)
+  // C2: Margin Kotor (slider min="0" max="90", 0 = netral)
   const c2Crit = CRITERIA.find((c) => c.id === "C2");
   const c2Parsed = parseIndonesianNumber(alt.values.C2);
-  const c2SliderVal = c2Parsed.ok ? Math.min(90, Math.max(5, Math.round(c2Parsed.value))) : 45;
-  const c2Badge = c2Parsed.ok
-    ? `${formatIndonesianNumber(c2Parsed.value, 1)}% • ${getMarginLabel(c2Parsed.value)}`
-    : "Perlu angka";
+  const c2SliderVal = c2Parsed.ok ? Math.min(90, Math.max(0, Math.round(c2Parsed.value))) : 0;
+  const c2Badge = formatSantaiReadout(c2Crit, alt.values.C2);
   const c2Block = `
     <div class="santai-block">
       <div class="santai-block-top">
@@ -674,33 +829,33 @@ function renderSantaiCardBody(alt, errMap) {
         type="range"
         class="smooth-slider"
         data-slider-kind="benefit"
-        min="5"
+        min="0"
         max="90"
         step="1"
         value="${c2SliderVal}"
         data-slider-alt="${alt.id}"
         data-slider-crit="C2"
-        aria-label="Slider Margin Kotor ${escapeHtml(alt.name)}"
+        aria-label="Slider Margin Kotor ${escapeHtml(alt.name || "Ide")}"
       />
       ${errMap.C2 ? `<span class="field-err">${escapeHtml(errMap.C2)}</span>` : ""}
     </div>
   `;
 
-  // C5: Jam Kerja/Minggu (chip + slider halus)
+  // C5: Jam Kerja/Minggu (slider min="0" max="100", 0 = netral)
   const c5Parsed = parseIndonesianNumber(alt.values.C5);
-  const c5SliderVal = c5Parsed.ok ? Math.min(100, Math.max(5, Math.round(c5Parsed.value))) : 40;
+  const c5SliderVal = c5Parsed.ok ? Math.min(100, Math.max(0, Math.round(c5Parsed.value))) : 0;
   const c5Slider = `
     <input
       type="range"
       class="smooth-slider"
       data-slider-kind="cost"
-      min="5"
+      min="0"
       max="100"
       step="1"
       value="${c5SliderVal}"
       data-slider-alt="${alt.id}"
       data-slider-crit="C5"
-      aria-label="Slider Jam Kerja ${escapeHtml(alt.name)}"
+      aria-label="Slider Jam Kerja ${escapeHtml(alt.name || "Ide")}"
     />
   `;
 
@@ -720,9 +875,10 @@ function renderTelitiCardBody(alt, errMap) {
   return `
     <div class="teliti-fields-grid">
       ${CRITERIA.map((c) => {
-        const val = alt.values[c.id] ?? "";
+        const raw = alt.values[c.id] ?? "";
+        const displayInputVal = raw === "0" ? "" : raw;
         const err = errMap[c.id] || "";
-        const showErr = val !== "" && err;
+        const showErr = displayInputVal !== "" && err;
         return `
           <div class="field-group">
             <label class="field-top" for="${alt.id}-${c.id}">
@@ -736,8 +892,8 @@ function renderTelitiCardBody(alt, errMap) {
               class="num-input ${showErr ? "is-invalid" : ""}"
               data-alt-id="${alt.id}"
               data-crit-id="${c.id}"
-              value="${escapeHtml(val)}"
-              placeholder="${escapeHtml(c.placeholder)}"
+              value="${escapeHtml(displayInputVal)}"
+              placeholder="0"
               autocomplete="off"
             />
             <span class="field-hint">${escapeHtml(c.unit)} (${escapeHtml(c.rangeLabel)})</span>
@@ -774,7 +930,7 @@ function renderCardEvidence(alt) {
     const badge = renderEvidenceBadge(meta, val.trim().length > 0);
     const safeLink = meta?.sourceUrl ? sanitizeUrl(meta.sourceUrl) : null;
     const sourceLine = safeLink
-      ? `<div class="research-crit-source" style="grid-column:2"><a href="${escapeHtml(safeLink)}" target="_blank" rel="noopener noreferrer">${escapeHtml(meta.sourceTitle || meta.sourceDomain || safeLink)}</a></div>`
+      ? `<div class="research-crit-source"><a href="${escapeHtml(safeLink)}" target="_blank" rel="noopener noreferrer">${escapeHtml(meta.sourceTitle || meta.sourceDomain || safeLink)}</a></div>`
       : "";
     return `
       <div class="evidence-row">
@@ -812,12 +968,13 @@ function renderCardEvidence(alt) {
   `;
 }
 
-function renderAlternatives() {
+function renderAlternatives(incompleteIds = new Set()) {
+  const ws = getActiveWorkspace();
   const maxAlts = state.mode === "santai" ? 4 : MAX_ALTERNATIVES;
-  els.btnAddAlt.disabled = state.alternatives.length >= maxAlts;
-  els.altCountLabel.textContent = `${state.alternatives.length} ide usaha aktif (min. 2, maks. ${maxAlts})`;
+  els.btnAddAlt.disabled = ws.alternatives.length >= maxAlts;
+  els.altCountLabel.textContent = `${ws.alternatives.length} ide usaha aktif (min. 2, maks. ${maxAlts})`;
 
-  if (state.isSampleLoaded) {
+  if (ws.isSampleLoaded) {
     els.sampleNotice.classList.remove("hidden");
     els.sampleNotice.innerHTML = `
       <strong>Kasus Uji Validasi Manual:</strong> Dataset uji standar untuk pencocokan Excel
@@ -827,16 +984,16 @@ function renderAlternatives() {
     els.sampleNotice.classList.add("hidden");
   }
 
-  const { fieldErrors } = validateAlternativesState();
+  const { fieldErrors } = validateWorkspaceAlternatives(ws);
 
-  els.altContainer.innerHTML = state.alternatives
+  els.altContainer.innerHTML = ws.alternatives
     .map((alt, idx) => {
       const slotName = idx === 0 ? "INI" : idx === 1 ? "ITU" : `IDE #${idx + 1}`;
+      const showFieldErrors = incompleteIds.has(alt.id) ? fieldErrors[alt.id] || {} : {};
       const bodyHtml =
         state.mode === "santai"
-          ? renderSantaiCardBody(alt, fieldErrors[alt.id] || {})
-          : renderTelitiCardBody(alt, fieldErrors[alt.id] || {});
-
+          ? renderSantaiCardBody(alt, showFieldErrors)
+          : renderTelitiCardBody(alt, showFieldErrors);
       const isResearching = state.researchLoadingAltId === alt.id;
       const aiIconSvg = `<svg class="ai-btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>`;
       const aiStripHtml = `
@@ -848,14 +1005,18 @@ function renderAlternatives() {
             ${isResearching ? "disabled" : ""}
           >
             ${aiIconSvg}
-            <span>${isResearching ? "Sedang Meriset..." : "Isi Otomatis via Riset AI"}</span>
+            <span>${isResearching ? "Sedang Mencari..." : "Minta AI Carikan Data"}</span>
           </button>
           <span class="ai-research-hint">Estimasi otomatis dari data pasar</span>
         </div>
       `;
 
       return `
-        <article class="duel-card" data-alt-card="${alt.id}" data-card-index="${idx % 4}">
+        <article
+          class="duel-card ${incompleteIds.has(alt.id) ? "is-incomplete" : ""}"
+          data-alt-card="${alt.id}"
+          data-card-index="${idx % 4}"
+        >
           <div class="duel-card-head">
             <span class="slot-tag slot-${idx % 5}">${slotName}</span>
             <input
@@ -863,14 +1024,14 @@ function renderAlternatives() {
               class="alt-name-input"
               data-alt-name="${alt.id}"
               value="${escapeHtml(alt.name)}"
-              placeholder="Nama ide usaha..."
+              placeholder="Isi ide bisnis apapun..."
               aria-label="Nama ide usaha ${idx + 1}"
             />
             <button
               type="button"
               class="btn-icon-remove"
               data-remove-alt="${alt.id}"
-              ${state.alternatives.length <= MIN_ALTERNATIVES ? "disabled" : ""}
+              ${ws.alternatives.length <= MIN_ALTERNATIVES ? "disabled" : ""}
             >
               Hapus
             </button>
@@ -883,33 +1044,27 @@ function renderAlternatives() {
     })
     .join("");
 
-  syncAllSliderVisuals();
+  syncAllQuickChips(els.altContainer);
+  syncAllSliderVisuals(els.altContainer);
 }
 
 /* ============================================================
    STEP 2 RENDERING (PRESETS & 15 PAIRWISE AHP)
    ============================================================ */
 function renderStep2() {
-  const ahp = computeCurrentAHP();
+  const ws = getActiveWorkspace();
+  const ahp = computeWorkspaceAHP(ws);
 
   if (state.mode === "santai") {
-    if (state.prioritySource === "custom") {
-      els.customPriorityBanner.classList.remove("hidden");
-      els.customPriorityBanner.innerHTML = `
-        <strong>Prioritas Kustom (dari Mode Teliti)</strong> — Bobot AHP kustom Anda tetap
-        dipertahankan (CR = <code>${formatIndonesianNumber(ahp.cr, 4, 4)}</code>). Klik salah satu
-        kartu Gaya Main di bawah jika ingin menggantinya dengan preset.
-      `;
-    } else {
-      els.customPriorityBanner.classList.add("hidden");
-    }
+    els.customPriorityBanner.classList.add("hidden");
 
     els.presetCardsContainer.innerHTML = PRIORITY_PRESETS.map((p) => {
-      const selected = state.prioritySource === p.id;
+      const selected = ws.prioritySource === p.id;
       return `
         <button
           type="button"
           class="preset-card ${selected ? "is-selected" : ""}"
+          aria-pressed="${selected}"
           data-preset-id="${p.id}"
         >
           <div class="preset-top">
@@ -969,9 +1124,9 @@ function renderStep2() {
   }
 
   if (els.ahpPairsContainer.children.length === 0) {
-    renderAHPPairsDOM();
+    renderAHPPairsDOM(ws);
   } else {
-    syncAHPPairsDOM();
+    syncAHPPairsDOM(ws);
   }
 
   els.ahpWeightsBars.innerHTML = CRITERIA.map((c, idx) => {
@@ -989,17 +1144,17 @@ function renderStep2() {
     `;
   }).join("");
 
-  syncAllSliderVisuals();
+  syncAllSliderVisuals(els.ahpPairsContainer);
 }
 
-function renderAHPPairsDOM() {
+function renderAHPPairsDOM(ws) {
   const parts = [];
   for (let i = 0; i < CRITERIA.length; i++) {
     for (let j = i + 1; j < CRITERIA.length; j++) {
       const key = `${i}-${j}`;
       const left = CRITERIA[i];
       const right = CRITERIA[j];
-      const val = state.pairwiseUpper[key] ?? 1;
+      const val = ws.pairwiseUpper[key] ?? 1;
       parts.push(`
         <div class="pair-card" data-pair-card="${key}">
           <div class="pair-sides">
@@ -1028,11 +1183,11 @@ function renderAHPPairsDOM() {
   els.ahpPairsContainer.innerHTML = parts.join("");
 }
 
-function syncAHPPairsDOM() {
+function syncAHPPairsDOM(ws) {
   for (let i = 0; i < CRITERIA.length; i++) {
     for (let j = i + 1; j < CRITERIA.length; j++) {
       const key = `${i}-${j}`;
-      const val = state.pairwiseUpper[key] ?? 1;
+      const val = ws.pairwiseUpper[key] ?? 1;
       const card = els.ahpPairsContainer.querySelector(`[data-pair-card="${key}"]`);
       if (!card) continue;
       card.querySelector("[data-pair-key]").value = String(saatyToSlider(val));
@@ -1060,13 +1215,18 @@ function setProcessStepStatus(stepNum, status, label) {
 }
 
 function startChoreographedCalculation() {
-  const { hardErrors, rangeWarnings, parsedAlternatives } = validateAlternativesState();
-  const ahp = computeCurrentAHP();
+  const ws = getActiveWorkspace();
+  const { hardErrors, rangeWarnings, incompleteIds, parsedAlternatives } =
+    validateWorkspaceAlternatives(ws);
+  const ahp = computeWorkspaceAHP(ws);
   renderGlobalAlert(hardErrors, rangeWarnings, ahp);
 
   if (hardErrors.length > 0) {
     setActivePanel(1);
-    renderAlternatives();
+    renderAlternatives(incompleteIds);
+    showToast(
+      "Lengkapi nama ide dan semua kriteria (C1–C6) dulu, atau klik Minta AI Carikan Data / Coba Contoh Cepat."
+    );
     els.globalAlert.scrollIntoView({ behavior: "smooth", block: "center" });
     return;
   }
@@ -1077,15 +1237,22 @@ function startChoreographedCalculation() {
     weights: ahp.weights,
   });
 
-  state.lastAHP = ahp;
-  state.lastTOPSIS = topsis;
-  state.lastWhatIfTOPSIS = null;
-  state.lastParsedAlternatives = parsedAlternatives;
-  state.hasResult = true;
-  state.focusedAltIndex = topsis.ranking[0].index;
+  ws.lastAHP = ahp;
+  ws.lastTOPSIS = topsis;
+  ws.lastWhatIfTOPSIS = null;
+  ws.lastParsedAlternatives = parsedAlternatives;
+  ws.hasResult = true;
+  ws.focusedAltIndex = topsis.ranking[0].index;
 
   const runId = ++activeRunId;
-  setActivePanel(3);
+  ws.step = 3;
+  [els.panel1, els.panel2, els.panel3].forEach((panel, idx) => {
+    const active = idx === 2;
+    panel.classList.toggle("hidden", !active);
+    panel.classList.toggle("is-visible", active);
+  });
+  updateStepperVisual(3);
+  window.scrollTo({ top: 0, behavior: "smooth" });
 
   els.resultsWrapper.classList.add("hidden");
   els.processExpanded.classList.remove("hidden");
@@ -1119,6 +1286,7 @@ function startChoreographedCalculation() {
     renderFullResults(ahp, topsis, parsedAlternatives);
     els.resultsWrapper.classList.remove("hidden");
     syncHeaderHeight();
+    syncAllSliderVisuals();
     refreshScrollReveal();
     updateScrollSpyAndBackToTop();
   }, 840);
@@ -1253,6 +1421,7 @@ function renderFullResults(ahp, topsis, parsedAlternatives) {
 }
 
 function renderInteractiveSVGChart(topsis, parsedAlternatives) {
+  const ws = getActiveWorkspace();
   const rows = topsis.ranking;
   const barH = 30;
   const gap = 16;
@@ -1263,7 +1432,10 @@ function renderInteractiveSVGChart(topsis, parsedAlternatives) {
   const maxBarW = chartW - leftPad - rightPad;
   const svgH = topPad + rows.length * (barH + gap) + 10;
 
-  const palette = ["#DC4326", "#2563EB", "#D97706", "#047857", "#3730A3"];
+  const palette =
+    state.mode === "teliti"
+      ? ["#1D4ED8", "#0F766E", "#4338CA", "#0369A1", "#312E81"]
+      : ["#D9381E", "#2563EB", "#B45309", "#047857", "#7C3AED"];
 
   const barsSvg = rows
     .map((r, i) => {
@@ -1271,7 +1443,7 @@ function renderInteractiveSVGChart(topsis, parsedAlternatives) {
       const w = Math.max(4, r.score * maxBarW);
       const shortLabel = r.name.length > 20 ? `${r.name.slice(0, 19)}…` : r.name;
       const color = palette[i % palette.length];
-      const focused = r.index === state.focusedAltIndex ? "is-focused" : "";
+      const focused = r.index === ws.focusedAltIndex ? "is-focused" : "";
       return `
         <g
           class="svg-bar-group ${focused}"
@@ -1293,8 +1465,7 @@ function renderInteractiveSVGChart(topsis, parsedAlternatives) {
     })
     .join("");
 
-  const focusedRankItem =
-    rows.find((r) => r.index === state.focusedAltIndex) || rows[0];
+  const focusedRankItem = rows.find((r) => r.index === ws.focusedAltIndex) || rows[0];
   const focusedAlt = parsedAlternatives[focusedRankItem.index];
 
   const contribCells = CRITERIA.map((c, j) => {
@@ -1331,8 +1502,9 @@ function renderInteractiveSVGChart(topsis, parsedAlternatives) {
 }
 
 function updateAnchoredChartInfo(rankItem, critIdx = null) {
-  if (!state.lastTOPSIS || !state.lastParsedAlternatives) return;
-  const alt = state.lastParsedAlternatives[rankItem.index];
+  const ws = getActiveWorkspace();
+  if (!ws.lastTOPSIS || !ws.lastParsedAlternatives) return;
+  const alt = ws.lastParsedAlternatives[rankItem.index];
 
   if (critIdx === null) {
     els.chartInfoStrip.innerHTML = `
@@ -1343,9 +1515,9 @@ function updateAnchoredChartInfo(rankItem, critIdx = null) {
   }
 
   const c = CRITERIA[critIdx];
-  const yVal = state.lastTOPSIS.weightedMatrix[rankItem.index][critIdx];
-  const best = state.lastTOPSIS.idealBest[critIdx];
-  const worst = state.lastTOPSIS.idealWorst[critIdx];
+  const yVal = ws.lastTOPSIS.weightedMatrix[rankItem.index][critIdx];
+  const best = ws.lastTOPSIS.idealBest[critIdx];
+  const worst = ws.lastTOPSIS.idealWorst[critIdx];
   const rawFormatted = formatCriterionValue(c, alt.values[critIdx]);
 
   els.chartInfoStrip.innerHTML = `
@@ -1355,8 +1527,9 @@ function updateAnchoredChartInfo(rankItem, critIdx = null) {
 }
 
 function renderWhatIfSection(baseWeights) {
-  state.whatIfRawWeights = baseWeights.map((w) => Math.max(1, Math.round(w * 100)));
-  const norm = normalizeWeights(state.whatIfRawWeights);
+  const ws = getActiveWorkspace();
+  ws.whatIfRawWeights = baseWeights.map((w) => Math.max(1, Math.round(w * 100)));
+  const norm = normalizeWeights(ws.whatIfRawWeights);
 
   els.whatIfSliders.innerHTML = CRITERIA.map((c, idx) => `
     <div class="whatif-item">
@@ -1371,35 +1544,36 @@ function renderWhatIfSection(baseWeights) {
         min="1"
         max="100"
         step="1"
-        value="${state.whatIfRawWeights[idx]}"
+        value="${ws.whatIfRawWeights[idx]}"
         data-whatif-idx="${idx}"
         aria-label="Bobot What-If ${c.name}"
       />
     </div>
   `).join("");
 
-  updateWhatIfResults();
+  updateWhatIfResults({ markSimulated: false });
 }
 
-function updateWhatIfResults() {
-  if (!state.lastTOPSIS || !state.lastParsedAlternatives || !state.whatIfRawWeights) return;
+function updateWhatIfResults({ markSimulated = true } = {}) {
+  const ws = getActiveWorkspace();
+  if (!ws.lastTOPSIS || !ws.lastParsedAlternatives || !ws.whatIfRawWeights) return;
 
-  const norm = normalizeWeights(state.whatIfRawWeights);
+  const norm = normalizeWeights(ws.whatIfRawWeights);
   norm.forEach((w, idx) => {
     const lbl = els.whatIfSliders.querySelector(`[data-whatif-pct="${idx}"]`);
     if (lbl) lbl.textContent = `${formatIndonesianNumber(w * 100, 1, 1)}%`;
   });
-  syncAllSliderVisuals();
+  syncAllSliderVisuals(els.whatIfSliders);
 
   const sim = calculateTOPSIS({
-    alternatives: state.lastParsedAlternatives,
+    alternatives: ws.lastParsedAlternatives,
     criteria: CRITERIA,
     weights: norm,
   });
 
-  state.lastWhatIfTOPSIS = sim;
+  if (markSimulated) ws.lastWhatIfTOPSIS = sim;
 
-  const baseTop = state.lastTOPSIS.ranking[0];
+  const baseTop = ws.lastTOPSIS.ranking[0];
   const simTop = sim.ranking[0];
   const changed = baseTop.id !== simTop.id;
 
@@ -1589,49 +1763,35 @@ function renderEvidencePanel(topsis, parsedAlternatives) {
 }
 
 async function copySummaryText() {
-  if (!state.lastAHP || !state.lastTOPSIS) return;
+  const ws = getActiveWorkspace();
+  const activeTopsis = ws.lastWhatIfTOPSIS || ws.lastTOPSIS;
+  if (!ws.lastAHP || !activeTopsis) return;
+
   const lines = [
     "Hasil Perbandingan Ide Usaha — Ini atau itu? (AHP + TOPSIS)",
-    `Konsistensi AHP: CR = ${formatIndonesianNumber(state.lastAHP.cr, 4, 4)} (${state.lastAHP.isConsistent ? "Valid < 0,10" : "Tidak Konsisten"})`,
+    `Konsistensi AHP: CR = ${formatIndonesianNumber(ws.lastAHP.cr, 4, 4)} (${ws.lastAHP.isConsistent ? "Valid < 0,10" : "Tidak Konsisten"})`,
     "",
     "Peringkat TOPSIS:",
-    ...state.lastTOPSIS.ranking.map(
+    ...activeTopsis.ranking.map(
       (r) =>
         `#${r.rank} ${r.name} — Skor Vi: ${formatIndonesianNumber(r.score, 4, 4)} (${formatIndonesianNumber(r.score * 100, 1, 1)}%, Tier ${r.tier.code})`
     ),
   ];
-  const text = lines.join("\n");
-
-  try {
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      await navigator.clipboard.writeText(text);
-    } else {
-      throw new Error("Fallback");
-    }
-    showToast("Ringkasan hasil disalin ke clipboard ✓");
-  } catch {
-    const ta = document.createElement("textarea");
-    ta.value = text;
-    ta.style.position = "fixed";
-    ta.style.opacity = "0";
-    document.body.appendChild(ta);
-    ta.select();
-    document.execCommand("copy");
-    ta.remove();
-    showToast("Ringkasan hasil disalin ke clipboard ✓");
-  }
+  await copyTextToClipboard(lines.join("\n"));
+  showToast("Ringkasan hasil disalin ke clipboard ✓");
 }
 
 /* ============================================================
-   LOAD EXAMPLES / SAMPLE / RESET
+   LOAD EXAMPLES / SAMPLE (ISOLATED PER WORKSPACE)
    ============================================================ */
 function loadQuickExample(exampleId) {
   const ex = QUICK_EXAMPLES.find((e) => e.id === exampleId);
   if (!ex) return;
   activeRunId++;
 
-  state.alternatives = ex.alternatives.map((item) => {
-    const ev = {};
+  const ws = state.workspaces.santai;
+  ws.alternatives = ex.alternatives.map((item) => {
+    const ev = createEmptyEvidence();
     const meta = createEmptyEvidenceMeta();
     for (const c of CRITERIA) {
       ev[c.id] = item.evidence?.[c.id] || "";
@@ -1647,24 +1807,26 @@ function loadQuickExample(exampleId) {
     };
   });
 
-  const preset = PRIORITY_PRESETS.find((p) => p.id === ex.presetId) || defaultPreset;
-  state.prioritySource = preset.id;
-  state.pairwiseUpper = { ...preset.pairwiseUpper };
-  state.activeScenarioId = ex.id;
-  state.isSampleLoaded = false;
-  state.hasResult = false;
+  const preset = PRIORITY_PRESETS.find((p) => p.id === ex.presetId) || BALANCED_PRESET;
+  ws.prioritySource = preset.id;
+  ws.pairwiseUpper = { ...preset.pairwiseUpper };
+  ws.activeScenarioId = ex.id;
+  ws.isSampleLoaded = false;
+  ws.hasResult = false;
+  ws.lastWhatIfTOPSIS = null;
 
   renderGlobalAlert([], [], null);
   renderQuickExamples();
   renderAlternatives();
   renderStep2();
   setActivePanel(1);
-  showToast(`Contoh "${ex.label}" dimuat ke form ✓`);
+  showToast(`Contoh "${ex.label}" dimuat ke Mode Santai ✓`);
 }
 
 function loadManualValidationDataset() {
   activeRunId++;
-  state.alternatives = MANUAL_VALIDATION_DATASET.alternatives.map((item) => {
+  const ws = state.workspaces.teliti;
+  ws.alternatives = MANUAL_VALIDATION_DATASET.alternatives.map((item) => {
     const meta = createEmptyEvidenceMeta();
     for (const c of CRITERIA) {
       if ((item.evidence?.[c.id] || "").trim()) {
@@ -1680,41 +1842,20 @@ function loadManualValidationDataset() {
       showEvidence: true,
     };
   });
-  state.pairwiseUpper = { ...MANUAL_VALIDATION_DATASET.pairwiseUpper };
-  state.prioritySource = "custom";
-  state.isSampleLoaded = true;
-  state.hasResult = false;
+  ws.pairwiseUpper = { ...MANUAL_VALIDATION_DATASET.pairwiseUpper };
+  ws.prioritySource = "custom";
+  ws.isSampleLoaded = true;
+  ws.hasResult = false;
+  ws.lastWhatIfTOPSIS = null;
 
   renderAlternatives();
   renderStep2();
-  showToast("Kasus Uji Validasi Manual dimuat ✓");
+  showToast("Kasus Uji Validasi Manual dimuat ke Mode Teliti ✓");
   startChoreographedCalculation();
 }
 
-function resetAll() {
-  activeRunId++;
-  state.alternatives = [
-    createStarterAlternative("Ide Usaha A", 0),
-    createStarterAlternative("Ide Usaha B", 1),
-  ];
-  state.prioritySource = defaultPreset.id;
-  state.pairwiseUpper = { ...defaultPreset.pairwiseUpper };
-  state.activeScenarioId = null;
-  state.isSampleLoaded = false;
-  state.hasResult = false;
-  state.lastTOPSIS = null;
-  state.lastParsedAlternatives = null;
-
-  renderGlobalAlert([], [], null);
-  renderQuickExamples();
-  renderAlternatives();
-  renderStep2();
-  setActivePanel(1);
-  showToast("Form berhasil direset");
-}
-
 /* ============================================================
-   FASE 4: RESEARCH MODAL (TAVILY + GEMINI/GROQ)
+   RESEARCH MODAL (ISOLATED BY originMode + originIdeaId)
    ============================================================ */
 function renderResearchProgressUI(stage) {
   const s1Class =
@@ -1747,7 +1888,7 @@ function renderResearchProgressUI(stage) {
   `;
 }
 
-function renderResearchPreviewUI(altId, result) {
+function renderResearchPreviewUI(originMode, originIdeaId, result) {
   const { extraction, fromCache } = result;
   const sourceStatusText = fromCache
     ? "Diambil dari cache lokal"
@@ -1809,7 +1950,7 @@ function renderResearchPreviewUI(altId, result) {
       </div>
       ${
         fromCache
-          ? `<button type="button" class="btn btn-ghost btn-sm" data-force-refresh-alt="${altId}">Riset Ulang</button>`
+          ? `<button type="button" class="btn btn-ghost btn-sm" data-force-refresh-alt="${originIdeaId}" data-force-refresh-mode="${originMode}">Riset Ulang</button>`
           : ""
       }
     </div>
@@ -1820,7 +1961,7 @@ function renderResearchPreviewUI(altId, result) {
   els.btnApplyResearch.classList.remove("hidden");
 }
 
-function renderResearchErrorUI(err, altId) {
+function renderResearchErrorUI(err, originMode, originIdeaId) {
   let msg =
     "Layanan riset otomatis sedang sibuk atau tidak merespons. Silakan coba lagi sebentar atau isi angka secara manual.";
   if (err?.code === "NETWORK_OR_CORS") {
@@ -1837,7 +1978,7 @@ function renderResearchErrorUI(err, altId) {
       <div style="margin-top:6px;font-size:0.82rem">Data form Anda yang sudah ada tetap aman dan tidak berubah.</div>
     </div>
     <div style="display:flex;justify-content:flex-end">
-      <button type="button" class="btn btn-primary-soft btn-sm" data-force-refresh-alt="${altId}">
+      <button type="button" class="btn btn-primary-soft btn-sm" data-force-refresh-alt="${originIdeaId}" data-force-refresh-mode="${originMode}">
         Coba Lagi
       </button>
     </div>
@@ -1858,14 +1999,15 @@ function closeResearchModal() {
   if (wasLoading) renderAlternatives();
 }
 
-async function openResearchForAlternative(altId, { forceRefresh = false } = {}) {
-  const alt = state.alternatives.find((a) => a.id === altId);
+async function openResearchForAlternative(altId, { forceRefresh = false, originMode = state.mode } = {}) {
+  const targetWs = state.workspaces[originMode];
+  const alt = targetWs?.alternatives.find((a) => a.id === altId);
   if (!alt) return;
 
   const ideaName = alt.name.trim();
   if (isPlaceholderIdeaName(ideaName)) {
     showToast(
-      "Tulis nama ide usaha yang nyata dulu (min. 3 huruf, bukan 'Ide Usaha A/B') sebelum riset AI."
+      "Ketik nama ide bisnis dulu (minimal 3 huruf) sebelum minta AI carikan data."
     );
     const nameInput = els.altContainer.querySelector(`[data-alt-name="${altId}"]`);
     if (nameInput) nameInput.focus();
@@ -1889,25 +2031,23 @@ async function openResearchForAlternative(altId, { forceRefresh = false } = {}) 
     const result = await researchBusinessIdea(ideaName, {
       forceRefresh,
       signal: researchAbortController.signal,
-      onStage: (stage, detail) => {
-        if (stage !== "cache_hit") renderResearchProgressUI(stage, detail);
+      onStage: (stage) => {
+        if (stage !== "cache_hit") renderResearchProgressUI(stage);
       },
     });
 
     if (state.researchLoadingAltId !== altId) return;
     state.researchLoadingAltId = null;
     researchAbortController = null;
-    state.pendingResearch = { altId, result };
+    state.pendingResearch = { originMode, originIdeaId: altId, result };
     renderAlternatives();
-    renderResearchPreviewUI(altId, result);
+    renderResearchPreviewUI(originMode, altId, result);
   } catch (err) {
-    if (err?.name === "AbortError") {
-      return;
-    }
+    if (err?.name === "AbortError") return;
     state.researchLoadingAltId = null;
     researchAbortController = null;
     renderAlternatives();
-    renderResearchErrorUI(err, altId);
+    renderResearchErrorUI(err, originMode, altId);
   }
 }
 
@@ -1921,8 +2061,9 @@ function formatExtractedValueForInput(criterion, val) {
 
 function applyPendingResearch() {
   if (!state.pendingResearch) return;
-  const { altId, result } = state.pendingResearch;
-  const alt = state.alternatives.find((a) => a.id === altId);
+  const { originMode, originIdeaId, result } = state.pendingResearch;
+  const targetWs = state.workspaces[originMode];
+  const alt = targetWs?.alternatives.find((a) => a.id === originIdeaId);
   if (!alt) {
     closeResearchModal();
     showToast("Kartu ide usaha sudah dihapus sebelumnya.");
@@ -1938,7 +2079,6 @@ function applyPendingResearch() {
     const item = result.extraction.criteria[c.id];
     if (!item) continue;
 
-    // Partial-Null Safe: HANYA timpa field jika value valid & finite
     if (item.value !== null && Number.isFinite(item.value)) {
       alt.values[c.id] = formatExtractedValueForInput(c, item.value);
       appliedCount++;
@@ -1959,14 +2099,17 @@ function applyPendingResearch() {
   }
 
   alt.showEvidence = true;
-  state.isSampleLoaded = false;
-  state.hasResult = false;
+  targetWs.isSampleLoaded = false;
+  targetWs.hasResult = false;
+  targetWs.lastWhatIfTOPSIS = null;
 
   closeResearchModal();
-  renderAlternatives();
 
-  const { hardErrors, rangeWarnings } = validateAlternativesState();
-  renderGlobalAlert(hardErrors, rangeWarnings, null);
+  if (state.mode === originMode) {
+    renderAlternatives();
+    const { hardErrors, rangeWarnings } = validateWorkspaceAlternatives(targetWs);
+    renderGlobalAlert(hardErrors, rangeWarnings, null);
+  }
 
   if (skippedNull.length > 0) {
     showToast(
@@ -1978,7 +2121,7 @@ function applyPendingResearch() {
 }
 
 /* ============================================================
-   SHARE SECTION & MODAL PREVIEW 4:5 (1080×1350 PURE CANVAS)
+   SHARE SECTION & MODAL PREVIEW 4:5 (WORKSPACE-SCOPED)
    ============================================================ */
 async function copyTextToClipboard(text) {
   try {
@@ -2010,9 +2153,10 @@ function triggerPngDownload(dataUrl, filename = "ini-atau-itu-hasil.png") {
 }
 
 function buildActiveSharePayload() {
-  const activeTopsis = state.lastWhatIfTOPSIS || state.lastTOPSIS;
-  const alts = state.lastParsedAlternatives;
-  const ahp = state.lastAHP;
+  const ws = getActiveWorkspace();
+  const activeTopsis = ws.lastWhatIfTOPSIS || ws.lastTOPSIS;
+  const alts = ws.lastParsedAlternatives;
+  const ahp = ws.lastAHP;
   if (!activeTopsis || !alts || !ahp) return null;
 
   const winner = activeTopsis.ranking[0];
@@ -2020,12 +2164,12 @@ function buildActiveSharePayload() {
   const winnerAlt = alts[winner.index];
 
   let priorityLabel = `CR = ${formatIndonesianNumber(ahp.cr, 3, 3)} · ${ahp.isConsistent ? "Konsisten" : "Perlu Revisi"}`;
-  if (state.lastWhatIfTOPSIS && state.lastWhatIfTOPSIS !== state.lastTOPSIS) {
-    const baseTop = state.lastTOPSIS?.ranking?.[0];
+  if (ws.lastWhatIfTOPSIS && ws.lastWhatIfTOPSIS !== ws.lastTOPSIS) {
+    const baseTop = ws.lastTOPSIS?.ranking?.[0];
     const isChanged = baseTop && baseTop.id !== winner.id;
     priorityLabel = isChanged ? "Simulasi What-If (Peringkat Berubah)" : "Simulasi What-If Aktif";
-  } else if (state.mode === "santai" && state.prioritySource && state.prioritySource !== "custom") {
-    const preset = PRIORITY_PRESETS.find((p) => p.id === state.prioritySource);
+  } else if (state.mode === "santai" && ws.prioritySource && ws.prioritySource !== "custom") {
+    const preset = PRIORITY_PRESETS.find((p) => p.id === ws.prioritySource);
     if (preset) priorityLabel = `Prioritas: ${preset.title}`;
   }
 
@@ -2090,7 +2234,6 @@ function handleNativeShareClick() {
   if (!assets) return;
   const { pngFile, dataUrl, caption } = assets;
 
-  // ZERO await sebelum navigator.share agar user gesture iOS Safari tidak hangus
   if (
     typeof navigator !== "undefined" &&
     navigator.share &&
@@ -2114,7 +2257,6 @@ function handleNativeShareClick() {
     return;
   }
 
-  // Fallback Desktop / browser tanpa Web Share file
   triggerPngDownload(dataUrl);
   copyTextToClipboard(caption).then(() => {
     showToast("Kartu PNG diunduh & caption disalin! Tinggal kirim ke WhatsApp.");
@@ -2135,22 +2277,22 @@ function bindEvents() {
 
   if (els.btnRandomExample) {
     els.btnRandomExample.addEventListener("click", () => {
-      const next = getRandomScenario(state.activeScenarioId);
+      const next = getRandomScenario(state.workspaces.santai.activeScenarioId);
       if (next) loadQuickExample(next.id);
     });
   }
 
-  els.stepNavBtns.forEach((btn) => {
-    btn.addEventListener("click", () => goToStep(Number(btn.dataset.stepNav)));
-  });
-
+  // Navigasi eksplisit antar tahap (Stepper 1-2-3 terkunci non-clickable)
   els.btnNextStep2.addEventListener("click", () => goToStep(2));
   els.btnBackStep1.addEventListener("click", () => goToStep(1));
+  els.btnBackStep2.addEventListener("click", () => goToStep(2));
+  els.btnEditInput.addEventListener("click", () => goToStep(1));
   els.btnRunDuel.addEventListener("click", startChoreographedCalculation);
   els.btnRerunDuel.addEventListener("click", startChoreographedCalculation);
-  els.btnEditInput.addEventListener("click", () => goToStep(1));
   els.btnLoadSample.addEventListener("click", loadManualValidationDataset);
-  els.btnResetAll.addEventListener("click", resetAll);
+  els.btnResetAll.addEventListener("click", resetActiveWorkspace);
+  els.btnRestartStep2.addEventListener("click", resetActiveWorkspace);
+  els.btnRestartStep3.addEventListener("click", resetActiveWorkspace);
   els.btnCopySummary.addEventListener("click", copySummaryText);
 
   els.btnToggleProcLog.addEventListener("click", () => {
@@ -2161,74 +2303,111 @@ function bindEvents() {
   });
 
   els.btnAddAlt.addEventListener("click", () => {
+    const ws = getActiveWorkspace();
     const maxAlts = state.mode === "santai" ? 4 : MAX_ALTERNATIVES;
-    if (state.alternatives.length >= maxAlts) return;
-    const nextLetter = String.fromCharCode(65 + state.alternatives.length);
-    state.alternatives.push(
-      createStarterAlternative(`Ide Usaha ${nextLetter}`, state.alternatives.length % 2)
-    );
-    state.isSampleLoaded = false;
-    state.hasResult = false;
+    if (ws.alternatives.length >= maxAlts) return;
+    ws.alternatives.push(createBlankIdea());
+    ws.isSampleLoaded = false;
+    ws.hasResult = false;
     renderAlternatives();
   });
 
   els.btnResetAhp.addEventListener("click", () => {
-    const balanced = PRIORITY_PRESETS.find((p) => p.id === "seimbang");
-    state.prioritySource = "seimbang";
-    state.pairwiseUpper = { ...balanced.pairwiseUpper };
+    const ws = getActiveWorkspace();
+    ws.prioritySource = "seimbang";
+    ws.pairwiseUpper = { ...BALANCED_PRESET.pairwiseUpper };
     renderStep2();
+    renderGlobalAlert([], [], ws.lastAHP);
     showToast("Bobot AHP disetel seimbang (1:1)");
   });
 
   // Step 1 delegated clicks
   els.altContainer.addEventListener("click", (e) => {
+    const ws = getActiveWorkspace();
+
     const researchBtn = e.target.closest("[data-research-alt]");
     if (researchBtn) {
-      openResearchForAlternative(researchBtn.dataset.researchAlt);
+      openResearchForAlternative(researchBtn.dataset.researchAlt, { originMode: state.mode });
       return;
     }
 
     const removeBtn = e.target.closest("[data-remove-alt]");
-    if (removeBtn && state.alternatives.length > MIN_ALTERNATIVES) {
-      state.alternatives = state.alternatives.filter((a) => a.id !== removeBtn.dataset.removeAlt);
-      state.isSampleLoaded = false;
-      state.hasResult = false;
+    if (removeBtn && ws.alternatives.length > MIN_ALTERNATIVES) {
+      ws.alternatives = ws.alternatives.filter((a) => a.id !== removeBtn.dataset.removeAlt);
+      ws.isSampleLoaded = false;
+      ws.hasResult = false;
       renderAlternatives();
       return;
     }
 
     const chip = e.target.closest("[data-chip-alt]");
     if (chip) {
-      const alt = state.alternatives.find((a) => a.id === chip.dataset.chipAlt);
-      if (!alt) return;
-      alt.values[chip.dataset.chipCrit] = chip.dataset.chipVal;
-      state.isSampleLoaded = false;
-      state.hasResult = false;
-      renderAlternatives();
+      const altId = chip.dataset.chipAlt;
+      const critId = chip.dataset.chipCrit;
+      const chipVal = chip.dataset.chipVal;
+      const alt = ws.alternatives.find((a) => a.id === altId);
+      const crit = CRITERIA.find((c) => c.id === critId);
+      if (!alt || !crit) return;
+
+      alt.values[critId] = chipVal;
+      ws.isSampleLoaded = false;
+      ws.hasResult = false;
+
+      const card = chip.closest("[data-alt-card]");
+      if (card) {
+        card.classList.remove("is-incomplete");
+        // Sinkronkan input angka (mis. C1) dan slider (mis. C5) secara in-place!
+        const numInput = card.querySelector(`[data-alt-id="${altId}"][data-crit-id="${critId}"]`);
+        if (numInput) {
+          numInput.value = chipVal;
+          numInput.classList.remove("is-invalid");
+        }
+        const slider = card.querySelector(`[data-slider-alt="${altId}"][data-slider-crit="${critId}"]`);
+        if (slider) {
+          const parsed = parseIndonesianNumber(chipVal);
+          if (parsed.ok) {
+            slider.value = String(Math.round(parsed.value));
+            updateSliderVisual(slider);
+          }
+        }
+        const readout = card.querySelector(`[data-readout="${altId}-${critId}"]`);
+        if (readout) {
+          readout.textContent = formatSantaiReadout(crit, chipVal);
+        }
+        syncAllQuickChips(card);
+      }
+
+      if (!els.globalAlert.classList.contains("hidden")) {
+        const { hardErrors, rangeWarnings } = validateWorkspaceAlternatives(ws);
+        renderGlobalAlert(hardErrors, rangeWarnings, null);
+      }
       return;
     }
 
     const evToggle = e.target.closest("[data-toggle-ev]");
     if (evToggle) {
-      const alt = state.alternatives.find((a) => a.id === evToggle.dataset.toggleEv);
+      const alt = ws.alternatives.find((a) => a.id === evToggle.dataset.toggleEv);
       if (!alt) return;
       alt.showEvidence = !alt.showEvidence;
       renderAlternatives();
     }
   });
 
-  // Step 1 delegated inputs
+  // Step 1 delegated inputs (IN-PLACE updates ONLY — anti-hilang fokus!)
   els.altContainer.addEventListener("input", (e) => {
+    const ws = getActiveWorkspace();
     const target = e.target;
+    const card = target.closest("[data-alt-card]");
 
     if (target.matches("[data-alt-name]")) {
-      const alt = state.alternatives.find((a) => a.id === target.dataset.altName);
+      const alt = ws.alternatives.find((a) => a.id === target.dataset.altName);
       if (alt) {
         alt.name = target.value;
-        state.isSampleLoaded = false;
-        state.hasResult = false;
+        ws.isSampleLoaded = false;
+        ws.hasResult = false;
+        if (card) card.classList.remove("is-incomplete");
         if (!els.globalAlert.classList.contains("hidden")) {
-          const { hardErrors, rangeWarnings } = validateAlternativesState();
+          const { hardErrors, rangeWarnings } = validateWorkspaceAlternatives(ws);
           renderGlobalAlert(hardErrors, rangeWarnings, null);
         }
       }
@@ -2236,58 +2415,64 @@ function bindEvents() {
     }
 
     if (target.matches("[data-slider-alt][data-slider-crit]")) {
-      const alt = state.alternatives.find((a) => a.id === target.dataset.sliderAlt);
+      const altId = target.dataset.sliderAlt;
       const critId = target.dataset.sliderCrit;
-      if (!alt) return;
-      alt.values[critId] = target.value;
-      state.isSampleLoaded = false;
-      state.hasResult = false;
+      const alt = ws.alternatives.find((a) => a.id === altId);
+      const crit = CRITERIA.find((c) => c.id === critId);
+      if (!alt || !crit) return;
 
-      const readout = els.altContainer.querySelector(`[data-readout="${alt.id}-${critId}"]`);
-      if (readout) {
-        if (critId === "C2") {
-          const num = Number(target.value);
-          readout.textContent = `${num}% • ${getMarginLabel(num)}`;
-        } else {
-          readout.textContent = `${target.value} jam`;
-        }
+      alt.values[critId] = target.value;
+      ws.isSampleLoaded = false;
+      ws.hasResult = false;
+
+      if (card) {
+        card.classList.remove("is-incomplete");
+        const readout = card.querySelector(`[data-readout="${altId}-${critId}"]`);
+        if (readout) readout.textContent = formatSantaiReadout(crit, target.value);
+        syncAllQuickChips(card);
       }
       updateSliderVisual(target);
+
       if (!els.globalAlert.classList.contains("hidden")) {
-        const { hardErrors, rangeWarnings } = validateAlternativesState();
+        const { hardErrors, rangeWarnings } = validateWorkspaceAlternatives(ws);
         renderGlobalAlert(hardErrors, rangeWarnings, null);
       }
       return;
     }
 
     if (target.matches("[data-alt-id][data-crit-id]")) {
-      const alt = state.alternatives.find((a) => a.id === target.dataset.altId);
-      const crit = CRITERIA.find((c) => c.id === target.dataset.critId);
+      const altId = target.dataset.altId;
+      const critId = target.dataset.critId;
+      const alt = ws.alternatives.find((a) => a.id === altId);
+      const crit = CRITERIA.find((c) => c.id === critId);
       if (!alt || !crit) return;
-      alt.values[crit.id] = target.value;
-      state.isSampleLoaded = false;
-      state.hasResult = false;
+
+      alt.values[critId] = target.value;
+      ws.isSampleLoaded = false;
+      ws.hasResult = false;
 
       const parsed = parseIndonesianNumber(target.value);
-      const readout = els.altContainer.querySelector(`[data-readout="${alt.id}-${crit.id}"]`);
-      if (readout) {
-        readout.textContent = parsed.ok ? formatCriterionValue(crit, parsed.value) : "Perlu angka";
-      }
-
       const invalid =
         target.value.trim() !== "" &&
-        (!parsed.ok || !validateCriterionValue(crit, parsed.value).ok);
+        (!parsed.ok || parsed.value <= 0 || !validateCriterionValue(crit, parsed.value).ok);
       target.classList.toggle("is-invalid", invalid);
-      updateSliderVisual(target);
+
+      if (card) {
+        card.classList.remove("is-incomplete");
+        const readout = card.querySelector(`[data-readout="${altId}-${critId}"]`);
+        if (readout) readout.textContent = formatSantaiReadout(crit, target.value);
+        syncAllQuickChips(card);
+      }
+
       if (!els.globalAlert.classList.contains("hidden")) {
-        const { hardErrors, rangeWarnings } = validateAlternativesState();
+        const { hardErrors, rangeWarnings } = validateWorkspaceAlternatives(ws);
         renderGlobalAlert(hardErrors, rangeWarnings, null);
       }
       return;
     }
 
     if (target.matches("[data-ev-alt][data-ev-crit]")) {
-      const alt = state.alternatives.find((a) => a.id === target.dataset.evAlt);
+      const alt = ws.alternatives.find((a) => a.id === target.dataset.evAlt);
       if (alt) {
         const critId = target.dataset.evCrit;
         alt.evidence[critId] = target.value;
@@ -2305,34 +2490,38 @@ function bindEvents() {
     if (!card) return;
     const preset = PRIORITY_PRESETS.find((p) => p.id === card.dataset.presetId);
     if (!preset) return;
-    state.prioritySource = preset.id;
-    state.pairwiseUpper = { ...preset.pairwiseUpper };
-    state.hasResult = false;
+    const ws = getActiveWorkspace();
+    ws.prioritySource = preset.id;
+    ws.pairwiseUpper = { ...preset.pairwiseUpper };
+    ws.hasResult = false;
     renderStep2();
+    syncAllQuickChips();
     showToast(`Gaya Main "${preset.title}" dipilih`);
   });
 
   els.ahpPairsContainer.addEventListener("input", (e) => {
     const slider = e.target.closest("[data-pair-key]");
     if (!slider) return;
-    state.pairwiseUpper[slider.dataset.pairKey] = sliderToSaaty(slider.value);
-    state.prioritySource = "custom";
-    state.hasResult = false;
+    const ws = getActiveWorkspace();
+    ws.pairwiseUpper[slider.dataset.pairKey] = sliderToSaaty(slider.value);
+    ws.prioritySource = "custom";
+    ws.hasResult = false;
     renderStep2();
-    renderGlobalAlert([], [], state.lastAHP);
+    renderGlobalAlert([], [], ws.lastAHP);
   });
 
-  // Step 3 SVG chart hover/tap interactions (anchored info strip)
+  // Step 3 SVG chart hover/tap interactions
   const handleChartInteraction = (e) => {
-    if (!state.lastTOPSIS || !state.lastParsedAlternatives) return;
+    const ws = getActiveWorkspace();
+    if (!ws.lastTOPSIS || !ws.lastParsedAlternatives) return;
     const barGroup = e.target.closest("[data-chart-alt]");
     if (barGroup) {
       const altIdx = Number(barGroup.dataset.chartAlt);
-      if (altIdx !== state.focusedAltIndex) {
-        state.focusedAltIndex = altIdx;
-        renderInteractiveSVGChart(state.lastTOPSIS, state.lastParsedAlternatives);
+      if (altIdx !== ws.focusedAltIndex) {
+        ws.focusedAltIndex = altIdx;
+        renderInteractiveSVGChart(ws.lastTOPSIS, ws.lastParsedAlternatives);
       } else {
-        const item = state.lastTOPSIS.ranking.find((r) => r.index === altIdx);
+        const item = ws.lastTOPSIS.ranking.find((r) => r.index === altIdx);
         if (item) updateAnchoredChartInfo(item, null);
       }
       return;
@@ -2342,8 +2531,8 @@ function bindEvents() {
     if (contribCell) {
       const critIdx = Number(contribCell.dataset.contribCrit);
       const item =
-        state.lastTOPSIS.ranking.find((r) => r.index === state.focusedAltIndex) ||
-        state.lastTOPSIS.ranking[0];
+        ws.lastTOPSIS.ranking.find((r) => r.index === ws.focusedAltIndex) ||
+        ws.lastTOPSIS.ranking[0];
       els.svgChartContainer
         .querySelectorAll(".contrib-cell")
         .forEach((el) => el.classList.toggle("is-focused", el === contribCell));
@@ -2356,22 +2545,24 @@ function bindEvents() {
 
   // What-If sliders
   els.whatIfSliders.addEventListener("input", (e) => {
+    const ws = getActiveWorkspace();
     const slider = e.target.closest("[data-whatif-idx]");
-    if (!slider || !state.whatIfRawWeights) return;
-    state.whatIfRawWeights[Number(slider.dataset.whatifIdx)] = Number(slider.value);
-    updateWhatIfResults();
+    if (!slider || !ws.whatIfRawWeights) return;
+    ws.whatIfRawWeights[Number(slider.dataset.whatifIdx)] = Number(slider.value);
+    updateWhatIfResults({ markSimulated: true });
   });
 
   els.btnResetWhatIf.addEventListener("click", () => {
-    if (!state.lastAHP) return;
-    renderWhatIfSection(state.lastAHP.weights);
-    state.lastWhatIfTOPSIS = null;
+    const ws = getActiveWorkspace();
+    if (!ws.lastAHP) return;
+    renderWhatIfSection(ws.lastAHP.weights);
+    ws.lastWhatIfTOPSIS = null;
     showToast("Bobot What-If dikembalikan ke bobot AHP");
   });
 
   // Share Section & Modal events
   els.btnOpenShareModal.addEventListener("click", openShareModal);
-  els.btnShareNewIdea.addEventListener("click", () => goToStep(1));
+  els.btnShareNewIdea.addEventListener("click", resetActiveWorkspace);
   els.btnCloseShareModal.addEventListener("click", closeShareModal);
   els.btnShareNative.addEventListener("click", handleNativeShareClick);
   els.btnShareDownload.addEventListener("click", () => {
@@ -2388,7 +2579,7 @@ function bindEvents() {
     if (e.target.matches("[data-share-close]")) closeShareModal();
   });
 
-  // Research Modal events (X, backdrop, Escape, Batal, Apply, Riset Ulang)
+  // Research Modal events
   els.btnCloseResearchModal.addEventListener("click", closeResearchModal);
   els.btnCancelResearch.addEventListener("click", closeResearchModal);
   els.btnApplyResearch.addEventListener("click", applyPendingResearch);
@@ -2401,8 +2592,9 @@ function bindEvents() {
     const refreshBtn = e.target.closest("[data-force-refresh-alt]");
     if (refreshBtn) {
       const targetAltId = refreshBtn.dataset.forceRefreshAlt;
+      const originMode = refreshBtn.dataset.forceRefreshMode || state.mode;
       state.researchLoadingAltId = null;
-      openResearchForAlternative(targetAltId, { forceRefresh: true });
+      openResearchForAlternative(targetAltId, { forceRefresh: true, originMode });
     }
   });
 
@@ -2431,6 +2623,7 @@ document.fonts?.ready?.then(syncHeaderHeight);
 renderQuickExamples();
 renderAlternatives();
 renderStep2();
+syncAllQuickChips();
 syncAllSliderVisuals();
 bindEvents();
 refreshScrollReveal();
