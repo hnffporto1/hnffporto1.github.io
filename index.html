@@ -136,6 +136,7 @@
         </div>
       </div>
     </div>
+    <div class="scroll-progress-bar" aria-hidden="true"></div>
   </header>
 
   <main id="top" class="container app-main">
@@ -148,33 +149,39 @@
         AHP &amp; TOPSIS.
       </p>
 
-      <div class="showcase-card" id="showcase-quick-examples">
+      <div class="showcase-card reveal-item" id="showcase-quick-examples">
         <div class="showcase-head">
           <div>
             <h2 class="showcase-title">Coba Contoh Cepat</h2>
             <p class="showcase-hint">
-              Males ngetik dari nol? Pilih skenario siap pakai di bawah atau acak ide usaha buat
-              langsung diadu.
+              Pilih 1 skenario di bawah dulu, lalu masukkan ke form — atau ganti batch contoh lain.
             </p>
           </div>
-          <button type="button" id="btn-random-example" class="btn-randomize">
-            <svg class="btn-svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <polyline points="16 3 21 3 21 8"></polyline>
-              <line x1="4" y1="20" x2="21" y2="3"></line>
-              <polyline points="21 16 21 21 16 21"></polyline>
-              <line x1="15" y1="15" x2="21" y2="21"></line>
-              <line x1="4" y1="4" x2="9" y2="9"></line>
-            </svg>
-            <span>Acak Contoh</span>
-          </button>
+          <div class="showcase-batch-controls">
+            <span id="example-batch-indicator" class="batch-indicator-pill" aria-live="polite">1 / 3</span>
+            <button type="button" id="btn-random-example" class="btn-randomize">
+              <svg class="btn-svg-icon btn-refresh-icon" id="icon-refresh-example" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M21 12a9 9 0 1 1-2.64-6.36"></path>
+                <polyline points="21 3 21 9 15 9"></polyline>
+              </svg>
+              <span>Ganti Contoh Lain</span>
+            </button>
+          </div>
         </div>
         <div id="quick-examples-container" class="quick-chips"></div>
-        <div id="active-scenario-pill" class="active-scenario-pill hidden"></div>
+        <div class="showcase-apply-bar">
+          <span id="example-apply-status" class="showcase-apply-status">
+            Pilih salah satu contoh di atas dulu, lalu masukkan ke form.
+          </span>
+          <button type="button" id="btn-apply-example" class="btn-apply-example" disabled>
+            Pakai Contoh Ini ke Form ↓
+          </button>
+        </div>
       </div>
     </section>
 
     <!-- MODE TELITI EXECUTIVE BRIEFING CARD -->
-    <section id="hero-teliti" class="teliti-banner entrance-item hidden" style="--stagger: 0">
+    <section id="hero-teliti" class="teliti-banner reveal-item hidden">
       <div class="teliti-brief-head">
         <div>
           <div class="hero-eyebrow">Mode Teliti • Full Akademik &amp; Audit Excel</div>
@@ -282,17 +289,23 @@
          STEP 2: PRIORITAS (SANTAI: 4 GAYA MAIN | TELITI: 15 PAIRWISE AHP)
          ============================================================ -->
     <section id="panel-step-2" class="step-panel hidden">
-      <div class="panel-head">
-        <div>
+      <div class="panel-head step-header-row">
+        <div class="step-header-copy">
           <h2 id="step2-heading">2. Pilih Gaya Mainmu</h2>
           <p id="step2-desc" class="panel-desc">
             Pilih gaya yang paling cocok dengan kondisimu sekarang—bobot di balik layar otomatis
             terhitung pakai rumus AHP valid.
           </p>
         </div>
-        <div class="panel-toolbar">
-          <button type="button" id="btn-reset-ahp" class="btn btn-ghost hidden">
+        <div class="panel-toolbar step-header-actions">
+          <button type="button" id="btn-reset-ahp" class="btn btn-ghost btn-sm hidden">
             Setel Sama Penting (1:1)
+          </button>
+          <button type="button" id="btn-back-step-1" class="btn btn-ghost btn-sm">
+            ← Kembali
+          </button>
+          <button type="button" id="btn-restart-step-2" class="btn btn-ghost btn-sm">
+            Mulai Ulang
           </button>
         </div>
       </div>
@@ -319,14 +332,6 @@
       </div>
 
       <div class="panel-footer step2-footer">
-        <div class="panel-footer-left">
-          <button type="button" id="btn-back-step-1" class="btn btn-ghost">
-            ← Kembali
-          </button>
-          <button type="button" id="btn-restart-step-2" class="btn btn-ghost">
-            Mulai Ulang
-          </button>
-        </div>
         <button type="button" id="btn-run-duel" class="btn btn-coral btn-lg">
           Adu Ide &amp; Lihat Pemenang!
         </button>
@@ -337,6 +342,23 @@
          STEP 3: HASIL & CHOREOGRAPHED PROCESS STAGE
          ============================================================ -->
     <section id="panel-step-3" class="step-panel hidden">
+      <div class="panel-head step-header-row">
+        <div class="step-header-copy">
+          <h2>3. Hasil Perbandingan Ide Usaha</h2>
+          <p class="panel-desc">
+            Peringkat akhir berdasarkan bobot AHP dan kedekatan solusi ideal TOPSIS.
+          </p>
+        </div>
+        <div class="panel-toolbar step-header-actions">
+          <button type="button" id="btn-back-step-2" class="btn btn-ghost btn-sm">
+            ← Ubah Prioritas
+          </button>
+          <button type="button" id="btn-restart-step-3" class="btn btn-ghost btn-sm">
+            Mulai Ulang
+          </button>
+        </div>
+      </div>
+
       <!-- 3-STAGE CHOREOGRAPHED CALCULATION PANEL -->
       <div id="process-panel" class="process-card">
         <div id="process-expanded" class="process-body">
@@ -365,14 +387,8 @@
             ✓ 3 Tahap Hitung Selesai · Lihat Log ▾
           </button>
           <div class="proc-strip-actions">
-            <button type="button" id="btn-back-step-2" class="btn btn-ghost btn-sm">
-              ← Ubah Prioritas
-            </button>
             <button type="button" id="btn-edit-input" class="btn btn-ghost btn-sm">
               ← Edit Ide
-            </button>
-            <button type="button" id="btn-restart-step-3" class="btn btn-ghost btn-sm">
-              Mulai Ulang
             </button>
             <button type="button" id="btn-rerun-duel" class="btn btn-primary-soft btn-sm">
               Ulangi
@@ -396,13 +412,13 @@
         <div id="result-cr-notice" class="alert-banner hidden" role="alert"></div>
 
         <!-- 1. RINGKASAN PEMENANG (GACHA REVEAL) -->
-        <section id="sec-ringkasan" class="result-section scroll-reveal">
+        <section id="sec-ringkasan" class="result-section">
           <div id="winner-card-slot"></div>
           <div id="runners-grid" class="runners-grid"></div>
         </section>
 
         <!-- 2. VISUAL SKOR INTERAKTIF (PURE SVG + ANCHORED INFO STRIP) -->
-        <section id="sec-visual" class="result-section card-block scroll-reveal">
+        <section id="sec-visual" class="result-section card-block reveal-item">
           <div class="section-head-row">
             <div>
               <h3>Visual Skor TOPSIS &amp; Kontribusi Kriteria</h3>
@@ -419,7 +435,7 @@
         </section>
 
         <!-- 3. SIMULASI WHAT-IF -->
-        <section id="sec-whatif" class="result-section card-block scroll-reveal">
+        <section id="sec-whatif" class="result-section card-block reveal-item">
           <div class="section-head-row">
             <div>
               <h3>Simulasi What-If (Uji Sensitivitas Bobot)</h3>
@@ -440,7 +456,7 @@
         </section>
 
         <!-- 3B. SHARE SECTION CARD (KARTU RINGKASAN 4:5) -->
-        <section id="sec-share" class="result-section share-section-card scroll-reveal">
+        <section id="sec-share" class="result-section share-section-card reveal-item">
           <div class="share-preview-badge" aria-hidden="true">
             <svg class="share-mini-svg" viewBox="0 0 64 80" fill="none">
               <defs>
@@ -484,7 +500,7 @@
         </section>
 
         <!-- 4. DAPUR RUMUS (SHOW YOUR WORK) -->
-        <section id="sec-rumus" class="result-section card-block scroll-reveal">
+        <section id="sec-rumus" class="result-section card-block reveal-item">
           <div class="section-head-row">
             <div>
               <h3>Dapur Rumus (Audit AHP &amp; TOPSIS)</h3>
@@ -497,7 +513,7 @@
         </section>
 
         <!-- 5. KARTU BUKTI & SALIN RINGKASAN -->
-        <section id="sec-bukti" class="result-section card-block scroll-reveal">
+        <section id="sec-bukti" class="result-section card-block reveal-item">
           <div class="section-head-row">
             <div>
               <h3>Kartu Bukti &amp; Ringkasan Keputusan</h3>
@@ -518,7 +534,7 @@
   <!-- FOOTER BATASAN SISTEM & KEJUJURAN AKADEMIK -->
   <footer class="site-footer">
     <div class="container">
-      <div class="footer-card">
+      <div class="footer-card reveal-item">
         <div class="footer-heading">Batasan Sistem &amp; Kejujuran Akademik</div>
         <p class="footer-intro">
           <strong>Ini atau itu?</strong> membantu menyusun perbandingan objektif memakai AHP &amp;

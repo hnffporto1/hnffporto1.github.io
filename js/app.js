@@ -38,6 +38,8 @@ let scrollRevealObserver = null;
 let researchAbortController = null;
 let countUpRafId = null;
 let parallaxRafId = null;
+let exampleSpinDeg = 0;
+const QUICK_EXAMPLE_BATCH_SIZE = 3;
 
 function createEmptyEvidence() {
   const ev = {};
@@ -78,6 +80,8 @@ function createEmptyWorkspace(mode) {
     whatIfRawWeights: null,
     focusedAltIndex: 0,
     activeScenarioId: null,
+    currentBatchIndex: 0,
+    pendingExampleId: null,
   };
 }
 
@@ -105,7 +109,10 @@ const els = {
   heroTeliti: document.getElementById("hero-teliti"),
   quickExamplesContainer: document.getElementById("quick-examples-container"),
   btnRandomExample: document.getElementById("btn-random-example"),
-  activeScenarioPill: document.getElementById("active-scenario-pill"),
+  iconRefreshExample: document.getElementById("icon-refresh-example"),
+  exampleBatchIndicator: document.getElementById("example-batch-indicator"),
+  exampleApplyStatus: document.getElementById("example-apply-status"),
+  btnApplyExample: document.getElementById("btn-apply-example"),
   btnLoadSample: document.getElementById("btn-load-sample"),
   stepNavItems: Array.from(document.querySelectorAll("[data-step-nav]")),
   globalAlert: document.getElementById("global-alert-banner"),
@@ -394,13 +401,15 @@ function triggerStaggerIn(container, selector) {
 
 function updateAuroraParallax() {
   parallaxRafId = null;
-  if (prefersReducedMotion()) {
-    document.documentElement.style.setProperty("--parallax-shift", "0px");
-    return;
-  }
   const docEl = document.documentElement;
   const maxScroll = Math.max(1, docEl.scrollHeight - window.innerHeight);
   const progress = Math.min(1, Math.max(0, (window.scrollY || window.pageYOffset || 0) / maxScroll));
+  docEl.style.setProperty("--scroll-progress", progress.toFixed(4));
+
+  if (prefersReducedMotion()) {
+    docEl.style.setProperty("--parallax-shift", "0px");
+    return;
+  }
   const shift = ((progress * 2 - 1) * 24).toFixed(2);
   docEl.style.setProperty("--parallax-shift", `${shift}px`);
 }
@@ -493,11 +502,10 @@ function formatSantaiReadout(crit, rawValue) {
 }
 
 function refreshScrollReveal() {
-  const targets = Array.from(document.querySelectorAll(".scroll-reveal"));
+  const targets = Array.from(document.querySelectorAll(".reveal-item, .scroll-reveal"));
   if (targets.length === 0) return;
 
-  const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  if (reduced || typeof IntersectionObserver === "undefined") {
+  if (prefersReducedMotion() || typeof IntersectionObserver === "undefined") {
     targets.forEach((el) => el.classList.add("is-revealed"));
     return;
   }
@@ -506,20 +514,30 @@ function refreshScrollReveal() {
 
   scrollRevealObserver = new IntersectionObserver(
     (entries) => {
+      let visibleIdx = 0;
       entries.forEach((entry) => {
         if (entry.isIntersecting) {
+          const delayMs = Math.min(visibleIdx * 65, 260);
+          entry.target.style.setProperty("--reveal-delay", `${delayMs}ms`);
           entry.target.classList.add("is-revealed");
           scrollRevealObserver.unobserve(entry.target);
+          visibleIdx++;
         }
       });
     },
-    { threshold: 0.05, rootMargin: "0px 0px -24px 0px" }
+    { threshold: 0.01, rootMargin: "0px 0px -6% 0px" }
   );
 
+  let immediateIdx = 0;
   targets.forEach((el) => {
+    if (el.classList.contains("is-revealed")) return;
+    if (el.offsetParent === null) return;
     const rect = el.getBoundingClientRect();
-    if (rect.top < window.innerHeight * 0.98) {
+    if (rect.top < window.innerHeight * 0.96 && rect.bottom > 0) {
+      const delayMs = Math.min(immediateIdx * 55, 220);
+      el.style.setProperty("--reveal-delay", `${delayMs}ms`);
       el.classList.add("is-revealed");
+      immediateIdx++;
     } else {
       scrollRevealObserver.observe(el);
     }
@@ -682,7 +700,7 @@ function setActivePanel(stepNum, { scrollTop = true, stagger = false } = {}) {
   updateStepperVisual(stepNum);
 
   if (stepNum === 1) {
-    renderAlternatives();
+    renderAlternatives(new Set(), { immediateReveal: !stagger });
     if (stagger) triggerStaggerIn(els.altContainer, ".duel-card");
   } else if (stepNum === 2) {
     renderStep2();
@@ -826,18 +844,47 @@ function resetActiveWorkspace() {
 /* ============================================================
    STEP 1 RENDERING (SANTAI & TELITI — BLANK INITIAL STATE)
    ============================================================ */
-function renderQuickExamples() {
-  const ws = state.workspaces.santai;
-  const featured = QUICK_EXAMPLES.slice(0, 3);
+function getTotalExampleBatches() {
+  return Math.max(1, Math.ceil(QUICK_EXAMPLES.length / QUICK_EXAMPLE_BATCH_SIZE));
+}
 
-  els.quickExamplesContainer.innerHTML = featured
+function syncExampleApplyBar() {
+  const ws = state.workspaces.santai;
+  const selected = QUICK_EXAMPLES.find((e) => e.id === ws.pendingExampleId) || null;
+  if (els.exampleApplyStatus) {
+    if (selected) {
+      els.exampleApplyStatus.innerHTML = `Terpilih: <strong>${escapeHtml(selected.label)}</strong>`;
+    } else {
+      els.exampleApplyStatus.textContent =
+        "Pilih salah satu contoh di atas dulu, lalu masukkan ke form.";
+    }
+  }
+  if (els.btnApplyExample) {
+    els.btnApplyExample.disabled = !selected;
+  }
+}
+
+function renderQuickExamples({ animateBatch = false } = {}) {
+  const ws = state.workspaces.santai;
+  const totalBatches = getTotalExampleBatches();
+  const safeBatch = ((ws.currentBatchIndex % totalBatches) + totalBatches) % totalBatches;
+  ws.currentBatchIndex = safeBatch;
+
+  const start = safeBatch * QUICK_EXAMPLE_BATCH_SIZE;
+  const batchItems = QUICK_EXAMPLES.slice(start, start + QUICK_EXAMPLE_BATCH_SIZE);
+
+  if (els.exampleBatchIndicator) {
+    els.exampleBatchIndicator.textContent = `${safeBatch + 1} / ${totalBatches}`;
+  }
+
+  els.quickExamplesContainer.innerHTML = batchItems
     .map((ex, idx) => {
-      const isActive = ws.activeScenarioId === ex.id;
+      const isSelected = ws.pendingExampleId === ex.id;
       return `
         <button
           type="button"
-          class="quick-example-chip ${isActive ? "is-active" : ""}"
-          aria-pressed="${isActive}"
+          class="quick-example-chip ${isSelected ? "is-selected" : ""}"
+          aria-pressed="${isSelected}"
           data-quick-ex="${ex.id}"
           data-chip-tone="${idx}"
         >
@@ -847,15 +894,13 @@ function renderQuickExamples() {
     })
     .join("");
 
-  const activeScenario = QUICK_EXAMPLES.find((e) => e.id === ws.activeScenarioId);
-  const isInFeatured = featured.some((f) => f.id === ws.activeScenarioId);
-
-  if (activeScenario && !isInFeatured && els.activeScenarioPill) {
-    els.activeScenarioPill.textContent = `Skenario aktif: ${activeScenario.label}`;
-    els.activeScenarioPill.classList.remove("hidden");
-  } else if (els.activeScenarioPill) {
-    els.activeScenarioPill.classList.add("hidden");
+  if (animateBatch && !prefersReducedMotion()) {
+    els.quickExamplesContainer.classList.remove("is-batch-switching");
+    void els.quickExamplesContainer.offsetWidth;
+    els.quickExamplesContainer.classList.add("is-batch-switching");
   }
+
+  syncExampleApplyBar();
 }
 
 function renderDirectionPill(crit) {
@@ -1084,7 +1129,7 @@ function renderCardEvidence(alt) {
   `;
 }
 
-function renderAlternatives(incompleteIds = new Set()) {
+function renderAlternatives(incompleteIds = new Set(), { immediateReveal = true } = {}) {
   const ws = getActiveWorkspace();
   const maxAlts = state.mode === "santai" ? 4 : MAX_ALTERNATIVES;
   els.btnAddAlt.disabled = ws.alternatives.length >= maxAlts;
@@ -1129,7 +1174,7 @@ function renderAlternatives(incompleteIds = new Set()) {
 
       return `
         <article
-          class="duel-card ${incompleteIds.has(alt.id) ? "is-incomplete" : ""}"
+          class="duel-card reveal-item ${immediateReveal ? "is-revealed" : ""} ${incompleteIds.has(alt.id) ? "is-incomplete" : ""}"
           data-alt-card="${alt.id}"
           data-card-index="${idx % 4}"
         >
@@ -1179,7 +1224,7 @@ function renderStep2() {
       return `
         <button
           type="button"
-          class="preset-card ${selected ? "is-selected" : ""}"
+          class="preset-card reveal-item is-revealed ${selected ? "is-selected" : ""}"
           aria-pressed="${selected}"
           data-preset-id="${p.id}"
         >
@@ -1512,7 +1557,7 @@ function renderFullResults(ahp, topsis, parsedAlternatives, { animateReveal = fa
       const targetScale = Math.min(1, Math.max(0, r.score));
       const initScale = shouldAnimate ? 0 : targetScale;
       return `
-        <article class="runner-card">
+        <article class="runner-card reveal-item">
           <div class="runner-top">
             <span class="tier-pill ${r.tier.tone}">#${r.rank} • ${escapeHtml(r.tier.code)}</span>
             <strong class="tabular">${formatIndonesianNumber(r.score * 100, 1, 1)}% (Vᵢ ${formatIndonesianNumber(r.score, 4, 4)})</strong>
@@ -1919,12 +1964,13 @@ async function copySummaryText() {
 /* ============================================================
    LOAD EXAMPLES / SAMPLE (ISOLATED PER WORKSPACE)
    ============================================================ */
-function loadQuickExample(exampleId) {
-  const ex = QUICK_EXAMPLES.find((e) => e.id === exampleId);
+function applyPendingExampleToForm() {
+  const ws = state.workspaces.santai;
+  const ex = QUICK_EXAMPLES.find((e) => e.id === ws.pendingExampleId);
   if (!ex) return;
   activeRunId++;
+  cancelScoreCountUp();
 
-  const ws = state.workspaces.santai;
   ws.alternatives = ex.alternatives.map((item) => {
     const ev = createEmptyEvidence();
     const meta = createEmptyEvidenceMeta();
@@ -1951,11 +1997,26 @@ function loadQuickExample(exampleId) {
   ws.lastWhatIfTOPSIS = null;
 
   renderGlobalAlert([], [], null);
-  renderQuickExamples();
-  renderAlternatives();
+  renderAlternatives(new Set(), { immediateReveal: true });
   renderStep2();
-  setActivePanel(1);
-  showToast(`Contoh "${ex.label}" dimuat ke Mode Santai ✓`);
+  syncAllQuickChips();
+  syncAllSliderVisuals();
+
+  if (!prefersReducedMotion()) {
+    const cards = Array.from(els.altContainer.querySelectorAll(".duel-card"));
+    cards.forEach((card) => {
+      card.classList.remove("is-data-applied");
+      void card.offsetWidth;
+      card.classList.add("is-data-applied");
+    });
+    window.setTimeout(() => {
+      cards.forEach((card) => card.classList.remove("is-data-applied"));
+    }, 950);
+  }
+
+  playStep();
+  showToast("Contoh berhasil dimasukkan ke form! Kamu masih bisa ubah angkanya.");
+  els.altContainer.scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
 function loadManualValidationDataset() {
@@ -2417,20 +2478,38 @@ function bindEvents() {
   els.btnModeSantai.addEventListener("click", () => setMode("santai"));
   els.btnModeTeliti.addEventListener("click", () => setMode("teliti"));
 
+  // Step 1 Quick Examples: 2-step flow (pilih chip dulu -> klik Pakai Contoh Ini ke Form)
   els.quickExamplesContainer.addEventListener("click", (e) => {
     const btn = e.target.closest("[data-quick-ex]");
-    if (btn) {
-      playTap();
-      loadQuickExample(btn.dataset.quickEx);
-    }
+    if (!btn) return;
+    playTap();
+    const ws = state.workspaces.santai;
+    ws.pendingExampleId = btn.dataset.quickEx;
+    els.quickExamplesContainer.querySelectorAll("[data-quick-ex]").forEach((chip) => {
+      const selected = chip.dataset.quickEx === ws.pendingExampleId;
+      chip.classList.toggle("is-selected", selected);
+      chip.setAttribute("aria-pressed", String(selected));
+    });
+    syncExampleApplyBar();
   });
 
   if (els.btnRandomExample) {
     els.btnRandomExample.addEventListener("click", () => {
       playTap();
-      const next = getRandomScenario(state.workspaces.santai.activeScenarioId);
-      if (next) loadQuickExample(next.id);
+      if (els.iconRefreshExample && !prefersReducedMotion()) {
+        exampleSpinDeg += 360;
+        els.iconRefreshExample.style.transform = `rotate(${exampleSpinDeg}deg)`;
+      }
+      const ws = state.workspaces.santai;
+      const totalBatches = getTotalExampleBatches();
+      ws.currentBatchIndex = (ws.currentBatchIndex + 1) % totalBatches;
+      ws.pendingExampleId = null;
+      renderQuickExamples({ animateBatch: true });
     });
+  }
+
+  if (els.btnApplyExample) {
+    els.btnApplyExample.addEventListener("click", applyPendingExampleToForm);
   }
 
   // Navigasi eksplisit antar tahap (Stepper 1-2-3 terkunci non-clickable)
