@@ -16,6 +16,7 @@ import { PRIORITY_PRESETS, SANTAI_CHIPS, QUICK_EXAMPLES, getRandomScenario } fro
 import { researchBusinessIdea, isPlaceholderIdeaName } from "./research.js";
 import { sanitizeUrl } from "./research-validator.js";
 import { renderShareCardCanvas } from "./share-card.js";
+import { isSoundEnabled, setSoundEnabled, playTap, playStep, playReveal } from "./sound-fx.js";
 
 const MIN_ALTERNATIVES = 2;
 const MAX_ALTERNATIVES = 5;
@@ -35,6 +36,8 @@ let altSeq = 1;
 let activeRunId = 0;
 let scrollRevealObserver = null;
 let researchAbortController = null;
+let countUpRafId = null;
+let parallaxRafId = null;
 
 function createEmptyEvidence() {
   const ev = {};
@@ -95,6 +98,7 @@ function getActiveWorkspace() {
 
 const els = {
   siteHeader: document.getElementById("site-header"),
+  btnToggleSfx: document.getElementById("btn-toggle-sfx"),
   btnModeSantai: document.getElementById("btn-mode-santai"),
   btnModeTeliti: document.getElementById("btn-mode-teliti"),
   heroSantai: document.getElementById("hero-santai"),
@@ -331,8 +335,102 @@ function syncAllQuickChips(scopeEl = document) {
 }
 
 /* ============================================================
-   UTILITIES: HEADER HEIGHT, TOAST, SCROLL-REVEAL, SCROLL-SPY
+   UTILITIES: MOTION, PARALLAX, MODALS, HEADER, TOAST, SCROLL-SPY
    ============================================================ */
+function prefersReducedMotion() {
+  return (
+    typeof window !== "undefined" &&
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  );
+}
+
+function cancelScoreCountUp() {
+  if (countUpRafId !== null) {
+    cancelAnimationFrame(countUpRafId);
+    countUpRafId = null;
+  }
+}
+
+function animateScoreCountUp(el, targetPct) {
+  cancelScoreCountUp();
+  if (!el) return;
+  const safeTarget = Number.isFinite(targetPct) ? Math.max(0, Math.min(100, targetPct)) : 0;
+  if (prefersReducedMotion()) {
+    el.textContent = `${formatIndonesianNumber(safeTarget, 1, 1)}%`;
+    return;
+  }
+
+  const durationMs = 620;
+  const startTime = performance.now();
+  el.textContent = "0,0%";
+
+  const tick = (now) => {
+    const p = Math.min(1, (now - startTime) / durationMs);
+    const eased = 1 - Math.pow(1 - p, 3);
+    const current = safeTarget * eased;
+    el.textContent = `${formatIndonesianNumber(current, 1, 1)}%`;
+    if (p < 1) {
+      countUpRafId = requestAnimationFrame(tick);
+    } else {
+      el.textContent = `${formatIndonesianNumber(safeTarget, 1, 1)}%`;
+      countUpRafId = null;
+    }
+  };
+  countUpRafId = requestAnimationFrame(tick);
+}
+
+function triggerStaggerIn(container, selector) {
+  if (!container || prefersReducedMotion()) return;
+  const items = Array.from(container.querySelectorAll(selector));
+  if (items.length === 0) return;
+  items.forEach((item, idx) => {
+    item.style.setProperty("--stagger-i", String(Math.min(idx, 8)));
+    item.classList.remove("stagger-in");
+  });
+  void container.offsetWidth;
+  items.forEach((item) => item.classList.add("stagger-in"));
+}
+
+function updateAuroraParallax() {
+  parallaxRafId = null;
+  if (prefersReducedMotion()) {
+    document.documentElement.style.setProperty("--parallax-shift", "0px");
+    return;
+  }
+  const docEl = document.documentElement;
+  const maxScroll = Math.max(1, docEl.scrollHeight - window.innerHeight);
+  const progress = Math.min(1, Math.max(0, (window.scrollY || window.pageYOffset || 0) / maxScroll));
+  const shift = ((progress * 2 - 1) * 24).toFixed(2);
+  docEl.style.setProperty("--parallax-shift", `${shift}px`);
+}
+
+function scheduleParallaxUpdate() {
+  if (parallaxRafId !== null) return;
+  parallaxRafId = requestAnimationFrame(updateAuroraParallax);
+}
+
+function openModalEl(modalEl) {
+  if (!modalEl) return;
+  modalEl.removeAttribute("inert");
+  modalEl.setAttribute("aria-hidden", "false");
+  modalEl.classList.add("is-open");
+}
+
+function closeModalEl(modalEl) {
+  if (!modalEl) return;
+  modalEl.classList.remove("is-open");
+  modalEl.setAttribute("aria-hidden", "true");
+  modalEl.setAttribute("inert", "");
+}
+
+function syncSoundToggleUI() {
+  if (!els.btnToggleSfx) return;
+  const enabled = isSoundEnabled();
+  els.btnToggleSfx.setAttribute("aria-pressed", String(enabled));
+  els.btnToggleSfx.title = enabled ? "Efek suara UI: Aktif" : "Efek suara UI: Nonaktif";
+}
+
 function syncHeaderHeight() {
   if (!els.siteHeader) return;
   const h = Math.ceil(els.siteHeader.getBoundingClientRect().height);
@@ -571,7 +669,8 @@ function updateStepperVisual(stepNum) {
   });
 }
 
-function setActivePanel(stepNum, { scrollTop = true } = {}) {
+function setActivePanel(stepNum, { scrollTop = true, stagger = false } = {}) {
+  cancelScoreCountUp();
   const ws = getActiveWorkspace();
   ws.step = stepNum;
   [els.panel1, els.panel2, els.panel3].forEach((panel, idx) => {
@@ -584,24 +683,36 @@ function setActivePanel(stepNum, { scrollTop = true } = {}) {
 
   if (stepNum === 1) {
     renderAlternatives();
+    if (stagger) triggerStaggerIn(els.altContainer, ".duel-card");
   } else if (stepNum === 2) {
     renderStep2();
+    if (stagger) {
+      if (state.mode === "santai") {
+        triggerStaggerIn(els.presetCardsContainer, ".preset-card");
+      } else {
+        triggerStaggerIn(els.ahpPairsContainer, ".pair-card");
+      }
+    }
   } else if (stepNum === 3 && ws.hasResult && ws.lastAHP && ws.lastTOPSIS && ws.lastParsedAlternatives) {
     els.processExpanded.classList.add("hidden");
     els.processCollapsed.classList.remove("hidden");
     els.resultsWrapper.classList.remove("hidden");
-    renderFullResults(ws.lastAHP, ws.lastTOPSIS, ws.lastParsedAlternatives);
+    renderFullResults(ws.lastAHP, ws.lastTOPSIS, ws.lastParsedAlternatives, { animateReveal: false });
+    if (stagger) triggerStaggerIn(els.runnersGrid, ".runner-card");
   }
 
   syncAllQuickChips();
   syncAllSliderVisuals();
   refreshScrollReveal();
+  scheduleParallaxUpdate();
   if (scrollTop) window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
 function setMode(nextMode) {
   if (state.mode === nextMode) return;
+  cancelScoreCountUp();
   activeRunId++;
+  playTap();
   state.mode = nextMode;
 
   document.documentElement.dataset.mode = nextMode;
@@ -635,7 +746,7 @@ function setMode(nextMode) {
   renderQuickExamples();
   renderAlternatives();
   renderStep2();
-  setActivePanel(ws.step, { scrollTop: false });
+  setActivePanel(ws.step, { scrollTop: false, stagger: true });
   syncHeaderHeight();
   syncAllQuickChips();
   syncAllSliderVisuals();
@@ -652,16 +763,18 @@ function goToStep(targetStep) {
 
   if (targetStep === 1) {
     activeRunId++;
+    playTap();
     renderGlobalAlert([], [], null);
-    setActivePanel(1);
+    setActivePanel(1, { stagger: true });
     return;
   }
 
   if (targetStep === 2 && ws.step === 3) {
     activeRunId++;
+    playTap();
     const ahp = computeWorkspaceAHP(ws);
     renderGlobalAlert([], [], ahp);
-    setActivePanel(2);
+    setActivePanel(2, { stagger: true });
     return;
   }
 
@@ -682,7 +795,8 @@ function goToStep(targetStep) {
 
   if (targetStep === 2) {
     activeRunId++;
-    setActivePanel(2);
+    playStep();
+    setActivePanel(2, { stagger: true });
     return;
   }
 
@@ -692,14 +806,16 @@ function goToStep(targetStep) {
 }
 
 function resetActiveWorkspace() {
+  cancelScoreCountUp();
   activeRunId++;
+  playTap();
   const mode = state.mode;
   state.workspaces[mode] = createEmptyWorkspace(mode);
   renderGlobalAlert([], [], null);
   renderQuickExamples();
   renderAlternatives();
   renderStep2();
-  setActivePanel(1);
+  setActivePanel(1, { stagger: true });
   showToast(
     mode === "santai"
       ? "Workspace Mode Santai direset ke awal (kosong)"
@@ -1283,12 +1399,15 @@ function startChoreographedCalculation() {
     els.processCollapsed.classList.remove("hidden");
     els.btnToggleProcLog.textContent = "✓ 3 Tahap Hitung Selesai · Lihat Log ▾";
 
-    renderFullResults(ahp, topsis, parsedAlternatives);
+    renderFullResults(ahp, topsis, parsedAlternatives, { animateReveal: true });
     els.resultsWrapper.classList.remove("hidden");
+    triggerStaggerIn(els.runnersGrid, ".runner-card");
+    playReveal();
     syncHeaderHeight();
     syncAllSliderVisuals();
     refreshScrollReveal();
     updateScrollSpyAndBackToTop();
+    scheduleParallaxUpdate();
   }, 840);
 }
 
@@ -1330,7 +1449,8 @@ function buildWhyWinnerNarrative(topsis, parsedAlternatives) {
   return `<strong>${escapeHtml(winner.name)}</strong> menempati posisi #1 karena paling menonjol pada ${strengthsStr} sesuai bobot prioritas Anda.${weakStr}`;
 }
 
-function renderFullResults(ahp, topsis, parsedAlternatives) {
+function renderFullResults(ahp, topsis, parsedAlternatives, { animateReveal = false } = {}) {
+  cancelScoreCountUp();
   if (!ahp.isConsistent) {
     els.resultCrNotice.classList.remove("hidden");
     els.resultCrNotice.innerHTML = `
@@ -1345,6 +1465,8 @@ function renderFullResults(ahp, topsis, parsedAlternatives) {
   const winner = topsis.ranking[0];
   const winnerAlt = parsedAlternatives[winner.index];
   const runners = topsis.ranking.slice(1);
+  const shouldAnimate = animateReveal && !prefersReducedMotion();
+  const initialWinnerScale = shouldAnimate ? 0 : Math.min(1, Math.max(0, winner.score));
 
   els.winnerCardSlot.innerHTML = `
     <article class="winner-card tier-${winner.tier.tone} winner-gacha-enter">
@@ -1357,12 +1479,12 @@ function renderFullResults(ahp, topsis, parsedAlternatives) {
       <div class="winner-hero-row">
         <h3 class="winner-title">${escapeHtml(winner.name)}</h3>
         <div class="winner-score">
-          <div class="winner-pct">${formatIndonesianNumber(winner.score * 100, 1, 1)}%</div>
+          <div class="winner-pct" id="winner-score-pct">${formatIndonesianNumber(winner.score * 100, 1, 1)}%</div>
           <div class="winner-vi">Skor Vᵢ = ${formatIndonesianNumber(winner.score, 4, 4)}</div>
         </div>
       </div>
       <div class="bar-track">
-        <div class="bar-fill coral" style="width: ${(winner.score * 100).toFixed(2)}%"></div>
+        <div class="bar-fill coral bar-fill-scale" data-target-scale="${Math.min(1, Math.max(0, winner.score)).toFixed(4)}" style="--bar-scale: ${initialWinnerScale.toFixed(4)}"></div>
       </div>
       <p class="micro-hint" style="margin-top:-6px">
         Skor mendekati 100% berarti paling dekat dengan kondisi usaha ideal sesuai prioritasmu.
@@ -1387,6 +1509,8 @@ function renderFullResults(ahp, topsis, parsedAlternatives) {
   els.runnersGrid.innerHTML = runners
     .map((r) => {
       const alt = parsedAlternatives[r.index];
+      const targetScale = Math.min(1, Math.max(0, r.score));
+      const initScale = shouldAnimate ? 0 : targetScale;
       return `
         <article class="runner-card">
           <div class="runner-top">
@@ -1395,7 +1519,7 @@ function renderFullResults(ahp, topsis, parsedAlternatives) {
           </div>
           <h4 class="runner-name">${escapeHtml(r.name)}</h4>
           <div class="bar-track">
-            <div class="bar-fill" style="width: ${(r.score * 100).toFixed(2)}%"></div>
+            <div class="bar-fill bar-fill-scale" data-target-scale="${targetScale.toFixed(4)}" style="--bar-scale: ${initScale.toFixed(4)}"></div>
           </div>
           <div class="mini-stats-grid">
             ${CRITERIA.slice(0, 4)
@@ -1413,6 +1537,16 @@ function renderFullResults(ahp, topsis, parsedAlternatives) {
       `;
     })
     .join("");
+
+  if (shouldAnimate) {
+    const scorePctEl = document.getElementById("winner-score-pct");
+    animateScoreCountUp(scorePctEl, winner.score * 100);
+    requestAnimationFrame(() => {
+      document.querySelectorAll("#sec-ringkasan .bar-fill-scale").forEach((bar) => {
+        bar.style.setProperty("--bar-scale", bar.dataset.targetScale || "0");
+      });
+    });
+  }
 
   renderInteractiveSVGChart(topsis, parsedAlternatives);
   renderWhatIfSection(ahp.weights);
@@ -1555,6 +1689,7 @@ function renderWhatIfSection(baseWeights) {
 }
 
 function updateWhatIfResults({ markSimulated = true } = {}) {
+  if (markSimulated) cancelScoreCountUp();
   const ws = getActiveWorkspace();
   if (!ws.lastTOPSIS || !ws.lastParsedAlternatives || !ws.whatIfRawWeights) return;
 
@@ -1994,7 +2129,7 @@ function closeResearchModal() {
   const wasLoading = state.researchLoadingAltId !== null;
   state.researchLoadingAltId = null;
   state.pendingResearch = null;
-  els.researchModal.classList.add("hidden");
+  closeModalEl(els.researchModal);
   els.btnApplyResearch.classList.add("hidden");
   if (wasLoading) renderAlternatives();
 }
@@ -2022,7 +2157,7 @@ async function openResearchForAlternative(altId, { forceRefresh = false, originM
 
   els.researchModalTitle.textContent = `Riset: ${ideaName}`;
   els.btnApplyResearch.classList.add("hidden");
-  els.researchModal.classList.remove("hidden");
+  openModalEl(els.researchModal);
   renderResearchProgressUI("tavily");
 
   researchAbortController = new AbortController();
@@ -2194,7 +2329,7 @@ function buildActiveSharePayload() {
 }
 
 function closeShareModal() {
-  els.shareModal.classList.add("hidden");
+  closeModalEl(els.shareModal);
 }
 
 async function openShareModal() {
@@ -2204,13 +2339,14 @@ async function openShareModal() {
     return;
   }
 
+  playTap();
   state.shareAssets = null;
   els.shareLoading.classList.remove("hidden");
   els.sharePreviewContent.classList.add("hidden");
   els.btnShareNative.disabled = true;
   els.btnShareDownload.disabled = true;
   els.btnShareCopyCaption.disabled = true;
-  els.shareModal.classList.remove("hidden");
+  openModalEl(els.shareModal);
 
   try {
     const assets = await renderShareCardCanvas(payload);
@@ -2223,6 +2359,7 @@ async function openShareModal() {
     els.btnShareNative.disabled = false;
     els.btnShareDownload.disabled = false;
     els.btnShareCopyCaption.disabled = false;
+    playReveal();
   } catch (err) {
     closeShareModal();
     showToast(`Gagal membuat kartu PNG: ${err?.message || "coba lagi"}`);
@@ -2267,16 +2404,30 @@ function handleNativeShareClick() {
    EVENTS
    ============================================================ */
 function bindEvents() {
+  if (els.btnToggleSfx) {
+    els.btnToggleSfx.addEventListener("click", () => {
+      const next = !isSoundEnabled();
+      setSoundEnabled(next);
+      syncSoundToggleUI();
+      if (next) playTap();
+      showToast(next ? "Efek suara UI diaktifkan" : "Efek suara UI dimatikan");
+    });
+  }
+
   els.btnModeSantai.addEventListener("click", () => setMode("santai"));
   els.btnModeTeliti.addEventListener("click", () => setMode("teliti"));
 
   els.quickExamplesContainer.addEventListener("click", (e) => {
     const btn = e.target.closest("[data-quick-ex]");
-    if (btn) loadQuickExample(btn.dataset.quickEx);
+    if (btn) {
+      playTap();
+      loadQuickExample(btn.dataset.quickEx);
+    }
   });
 
   if (els.btnRandomExample) {
     els.btnRandomExample.addEventListener("click", () => {
+      playTap();
       const next = getRandomScenario(state.workspaces.santai.activeScenarioId);
       if (next) loadQuickExample(next.id);
     });
@@ -2287,15 +2438,28 @@ function bindEvents() {
   els.btnBackStep1.addEventListener("click", () => goToStep(1));
   els.btnBackStep2.addEventListener("click", () => goToStep(2));
   els.btnEditInput.addEventListener("click", () => goToStep(1));
-  els.btnRunDuel.addEventListener("click", startChoreographedCalculation);
-  els.btnRerunDuel.addEventListener("click", startChoreographedCalculation);
-  els.btnLoadSample.addEventListener("click", loadManualValidationDataset);
+  els.btnRunDuel.addEventListener("click", () => {
+    playTap();
+    startChoreographedCalculation();
+  });
+  els.btnRerunDuel.addEventListener("click", () => {
+    playTap();
+    startChoreographedCalculation();
+  });
+  els.btnLoadSample.addEventListener("click", () => {
+    playTap();
+    loadManualValidationDataset();
+  });
   els.btnResetAll.addEventListener("click", resetActiveWorkspace);
   els.btnRestartStep2.addEventListener("click", resetActiveWorkspace);
   els.btnRestartStep3.addEventListener("click", resetActiveWorkspace);
-  els.btnCopySummary.addEventListener("click", copySummaryText);
+  els.btnCopySummary.addEventListener("click", () => {
+    playTap();
+    copySummaryText();
+  });
 
   els.btnToggleProcLog.addEventListener("click", () => {
+    playTap();
     const hidden = els.processExpanded.classList.toggle("hidden");
     els.btnToggleProcLog.textContent = hidden
       ? "✓ 3 Tahap Hitung Selesai · Lihat Log ▾"
@@ -2306,6 +2470,7 @@ function bindEvents() {
     const ws = getActiveWorkspace();
     const maxAlts = state.mode === "santai" ? 4 : MAX_ALTERNATIVES;
     if (ws.alternatives.length >= maxAlts) return;
+    playTap();
     ws.alternatives.push(createBlankIdea());
     ws.isSampleLoaded = false;
     ws.hasResult = false;
@@ -2313,6 +2478,7 @@ function bindEvents() {
   });
 
   els.btnResetAhp.addEventListener("click", () => {
+    playTap();
     const ws = getActiveWorkspace();
     ws.prioritySource = "seimbang";
     ws.pairwiseUpper = { ...BALANCED_PRESET.pairwiseUpper };
@@ -2327,12 +2493,14 @@ function bindEvents() {
 
     const researchBtn = e.target.closest("[data-research-alt]");
     if (researchBtn) {
+      playTap();
       openResearchForAlternative(researchBtn.dataset.researchAlt, { originMode: state.mode });
       return;
     }
 
     const removeBtn = e.target.closest("[data-remove-alt]");
     if (removeBtn && ws.alternatives.length > MIN_ALTERNATIVES) {
+      playTap();
       ws.alternatives = ws.alternatives.filter((a) => a.id !== removeBtn.dataset.removeAlt);
       ws.isSampleLoaded = false;
       ws.hasResult = false;
@@ -2342,6 +2510,7 @@ function bindEvents() {
 
     const chip = e.target.closest("[data-chip-alt]");
     if (chip) {
+      playTap();
       const altId = chip.dataset.chipAlt;
       const critId = chip.dataset.chipCrit;
       const chipVal = chip.dataset.chipVal;
@@ -2490,6 +2659,7 @@ function bindEvents() {
     if (!card) return;
     const preset = PRIORITY_PRESETS.find((p) => p.id === card.dataset.presetId);
     if (!preset) return;
+    playTap();
     const ws = getActiveWorkspace();
     ws.prioritySource = preset.id;
     ws.pairwiseUpper = { ...preset.pairwiseUpper };
@@ -2543,8 +2713,21 @@ function bindEvents() {
   els.svgChartContainer.addEventListener("click", handleChartInteraction);
   els.svgChartContainer.addEventListener("mouseover", handleChartInteraction);
 
-  // What-If sliders
+  // Winner Card 2D Cursor Specular Light (Desktop Mouse Only — Zero 3D Rotation)
+  els.winnerCardSlot.addEventListener("pointermove", (e) => {
+    if (e.pointerType !== "mouse" || prefersReducedMotion()) return;
+    const card = e.target.closest(".winner-card");
+    if (!card) return;
+    const rect = card.getBoundingClientRect();
+    const x = ((e.clientX - rect.left) / Math.max(1, rect.width)) * 100;
+    const y = ((e.clientY - rect.top) / Math.max(1, rect.height)) * 100;
+    card.style.setProperty("--mx", `${x.toFixed(1)}%`);
+    card.style.setProperty("--my", `${y.toFixed(1)}%`);
+  });
+
+  // What-If sliders (NO audio on slider input!)
   els.whatIfSliders.addEventListener("input", (e) => {
+    cancelScoreCountUp();
     const ws = getActiveWorkspace();
     const slider = e.target.closest("[data-whatif-idx]");
     if (!slider || !ws.whatIfRawWeights) return;
@@ -2553,6 +2736,8 @@ function bindEvents() {
   });
 
   els.btnResetWhatIf.addEventListener("click", () => {
+    cancelScoreCountUp();
+    playTap();
     const ws = getActiveWorkspace();
     if (!ws.lastAHP) return;
     renderWhatIfSection(ws.lastAHP.weights);
@@ -2564,14 +2749,19 @@ function bindEvents() {
   els.btnOpenShareModal.addEventListener("click", openShareModal);
   els.btnShareNewIdea.addEventListener("click", resetActiveWorkspace);
   els.btnCloseShareModal.addEventListener("click", closeShareModal);
-  els.btnShareNative.addEventListener("click", handleNativeShareClick);
+  els.btnShareNative.addEventListener("click", () => {
+    playTap();
+    handleNativeShareClick();
+  });
   els.btnShareDownload.addEventListener("click", () => {
     if (!state.shareAssets?.dataUrl) return;
+    playTap();
     triggerPngDownload(state.shareAssets.dataUrl);
     showToast("Kartu PNG berhasil disimpan!");
   });
   els.btnShareCopyCaption.addEventListener("click", async () => {
     if (!state.shareAssets?.caption) return;
+    playTap();
     await copyTextToClipboard(state.shareAssets.caption);
     showToast("Caption WhatsApp berhasil disalin!");
   });
@@ -2582,7 +2772,10 @@ function bindEvents() {
   // Research Modal events
   els.btnCloseResearchModal.addEventListener("click", closeResearchModal);
   els.btnCancelResearch.addEventListener("click", closeResearchModal);
-  els.btnApplyResearch.addEventListener("click", applyPendingResearch);
+  els.btnApplyResearch.addEventListener("click", () => {
+    playTap();
+    applyPendingResearch();
+  });
 
   els.researchModal.addEventListener("click", (e) => {
     if (e.target.matches("[data-modal-close]")) {
@@ -2591,6 +2784,7 @@ function bindEvents() {
     }
     const refreshBtn = e.target.closest("[data-force-refresh-alt]");
     if (refreshBtn) {
+      playTap();
       const targetAltId = refreshBtn.dataset.forceRefreshAlt;
       const originMode = refreshBtn.dataset.forceRefreshMode || state.mode;
       state.researchLoadingAltId = null;
@@ -2600,33 +2794,51 @@ function bindEvents() {
 
   window.addEventListener("keydown", (e) => {
     if (e.key === "Escape") {
-      if (!els.shareModal.classList.contains("hidden")) {
+      if (els.shareModal.classList.contains("is-open")) {
         closeShareModal();
-      } else if (!els.researchModal.classList.contains("hidden")) {
+      } else if (els.researchModal.classList.contains("is-open")) {
         closeResearchModal();
       }
     }
   });
 
-  // Back to top & scroll spy
+  // Back to top, scroll spy & subtle bookend aurora parallax (passive + rAF)
   els.btnBackToTop.addEventListener("click", () => {
+    playTap();
     window.scrollTo({ top: 0, behavior: "smooth" });
   });
 
-  window.addEventListener("scroll", updateScrollSpyAndBackToTop, { passive: true });
-  window.addEventListener("resize", syncHeaderHeight, { passive: true });
+  window.addEventListener(
+    "scroll",
+    () => {
+      updateScrollSpyAndBackToTop();
+      scheduleParallaxUpdate();
+    },
+    { passive: true }
+  );
+  window.addEventListener(
+    "resize",
+    () => {
+      syncHeaderHeight();
+      scheduleParallaxUpdate();
+    },
+    { passive: true }
+  );
 }
 
 // Init
 syncHeaderHeight();
+syncSoundToggleUI();
 document.fonts?.ready?.then(syncHeaderHeight);
 renderQuickExamples();
 renderAlternatives();
+triggerStaggerIn(els.altContainer, ".duel-card");
 renderStep2();
 syncAllQuickChips();
 syncAllSliderVisuals();
 bindEvents();
 refreshScrollReveal();
+scheduleParallaxUpdate();
 
 window.__INI_ATAU_ITU__ = {
   workerBaseUrl: WORKER_BASE_URL,
